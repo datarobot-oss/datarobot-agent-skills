@@ -236,11 +236,15 @@ def render_markdown(
     if data.changes is not None:
         lines += _changes_section(data)
 
+    md = "\n".join(lines)
     if heading_offset:
+        # Entries such as "\n## Summary\n" hold several lines, so split the
+        # joined text before shifting headings.
         prefix = "#" * heading_offset
-        lines = [prefix + line if line.startswith("#") else line for line in lines]
-
-    return "\n".join(lines)
+        md = "\n".join(
+            prefix + line if line.startswith("#") else line for line in md.split("\n")
+        )
+    return md
 
 
 def _changes_section(data: EvalReportData) -> list[str]:
