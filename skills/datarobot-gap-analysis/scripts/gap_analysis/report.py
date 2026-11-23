@@ -67,13 +67,13 @@ def _loc(f: Finding) -> str:
 
 
 def render_report(
-        result: AnalysisResult,
-        repo: str = "",
-        policy: dict[str, Any] | None = None,
-        findings_path: str = "",
-        heading_offset: int = 0,
-        standalone: bool = True,
-        fix_commands: bool = True,
+    result: AnalysisResult,
+    repo: str = "",
+    policy: dict[str, Any] | None = None,
+    findings_path: str = "",
+    heading_offset: int = 0,
+    standalone: bool = True,
+    fix_commands: bool = True,
 ) -> str:
     """Render the result as Markdown.
 
@@ -188,11 +188,15 @@ def render_report(
             lines.append(_usage_table(result.usage))
         lines.append(f"\n---\n{DISCLAIMER}")
 
+    md = "\n".join(lines)
     if heading_offset:
+        # Entries such as "\n## Summary\n" hold several lines, so split the
+        # joined text before shifting headings.
         prefix = "#" * heading_offset
-        lines = [prefix + line if line.startswith("#") else line for line in lines]
-
-    return "\n".join(lines)
+        md = "\n".join(
+            prefix + line if line.startswith("#") else line for line in md.split("\n")
+        )
+    return md
 
 
 _POSTURE_BADGE = {
@@ -260,7 +264,7 @@ def coverage_lines(result: AnalysisResult, usage_section: bool = True) -> list[s
     elif l2:
         out.append(
             "Layer 2 (LLM reasoning): ran; "
-            + l2[len("Layer 2: "):].split(" (--no-verify")[0]
+            + l2[len("Layer 2: ") :].split(" (--no-verify")[0]
         )
     else:
         out.append("Layer 2 (LLM reasoning): ran")
@@ -277,7 +281,7 @@ def coverage_lines(result: AnalysisResult, usage_section: bool = True) -> list[s
         None,
     )
     if l1:
-        out.append("Layer 1 (secret scan): " + l1[len("Layer 1: "):])
+        out.append("Layer 1 (secret scan): " + l1[len("Layer 1: ") :])
     summary = usage_summary(result.usage)
     if summary:
         out.append(
@@ -304,7 +308,7 @@ def coverage_lines(result: AnalysisResult, usage_section: bool = True) -> list[s
         out.append(
             "Layer 4 (risk management): NOT ASSESSED; "
             + (
-                skip[len(_LAYER4_SKIP_PREFIX) + 2:]
+                skip[len(_LAYER4_SKIP_PREFIX) + 2 :]
                 if skip
                 else "no policy pack enabled"
             )
@@ -351,8 +355,8 @@ def _usage_table(usage: dict[str, Any]) -> str:
     )
     out = [
         head + ". Tokens are as reported by the DataRobot LLM Gateway per call. Cached "
-               "tokens are already inside Input and reasoning tokens inside Output; those "
-               "columns break the totals down, they do not add to them.",
+        "tokens are already inside Input and reasoning tokens inside Output; those "
+        "columns break the totals down, they do not add to them.",
         "",
         "| Phase | Calls | Input | of which cached | Output | of which reasoning |",
         "|---|---:|---:|---:|---:|---:|",
