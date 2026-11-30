@@ -19,7 +19,7 @@ from typing import Any
 
 from .engine import analyze, fix
 from .ingest import clone_repo
-from .models import FINDINGS_SCHEMA_VERSION, AnalysisResult
+from .models import AnalysisResult
 from .opencode import (
     OpenCodeServer,
     OpenCodeWorkerClient,
@@ -57,8 +57,6 @@ def write_fix_results(
     findings this run closed. `verification` is set only with --verify.
     """
     payload = {
-        "schema_version": FINDINGS_SCHEMA_VERSION,
-        "generated_at": datetime.now(UTC).isoformat(),
         "workspace": str(workspace),
         **summary,
         "verification": verification,

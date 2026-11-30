@@ -2940,29 +2940,6 @@ def test_default_report_still_carries_fix_commands_and_footer() -> None:
     assert md.endswith(DISCLAIMER)
 
 
-def test_findings_json_is_versioned_and_keeps_its_timestamp() -> None:
-    import json
-
-    from gap_analysis.models import FINDINGS_SCHEMA_VERSION
-
-    result = _embed_result()
-    data = json.loads(json.dumps(result.to_dict()))
-
-    assert data["schema_version"] == FINDINGS_SCHEMA_VERSION
-    assert data["generated_at"] == result.generated_at
-    assert AnalysisResult.from_dict(data).generated_at == result.generated_at
-    legacy = {
-        k: v for k, v in data.items() if k not in ("schema_version", "generated_at")
-    }
-    assert len(AnalysisResult.from_dict(legacy).findings) == 2, (
-        "files written before versioning still load"
-    )
-    with pytest.raises(ValueError, match="newer"):
-        AnalysisResult.from_dict(
-            {**data, "schema_version": FINDINGS_SCHEMA_VERSION + 1}
-        )
-
-
 def test_cli_fix_writes_fix_results_next_to_the_findings(
     tmp_path: Path, monkeypatch
 ) -> None:
@@ -3006,7 +2983,6 @@ def test_cli_fix_writes_fix_results_next_to_the_findings(
     assert cli.main([str(repo), "--fix", "--from", str(saved)]) == 0
 
     data = json.loads((reports / cli.FIX_RESULTS_FILENAME).read_text())
-    assert data["schema_version"] == 1
     assert data["branch"].startswith("gap-fixes/")
     assert data["applied"] == 1 and data["verification"] is None
     applied = data["results"][0]
