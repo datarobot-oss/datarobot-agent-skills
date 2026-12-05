@@ -9,7 +9,9 @@ This is the core `configure_otel()` function to generate for every project, rega
 4. Use DELTA temporality for metrics (required by DataRobot)
 5. Set the `Resource` `service.name` to `DATAROBOT_ENTITY_ID` — DataRobot files a trace under the entity named by `service.name` (parsed as `<entity_type>-<entity_id>`), so a default/app service name silently drops the trace from the UI even though the upload returns 200/202
 
-The `DATAROBOT_ENTITY_ID` at runtime is the Use Case entity (`experiment_container-<use_case_id>`) by default, a deployment entity (`deployment-<id>`) if a shell deployment was used instead, or a **workload** entity (`workload-<workload_id>`) when the agent runs as a DataRobot Workload (the platform injects `WORKLOAD_ID`, so use `workload-${WORKLOAD_ID}`).
+The `DATAROBOT_ENTITY_ID` at runtime is the Use Case entity (`experiment_container-<use_case_id>`) by default, or a deployment entity (`deployment-<id>`) if a shell deployment was used instead.
+
+**Don't use this template on a DataRobot Workload.** The platform injects the `OTEL_EXPORTER_OTLP_*` variables, so rules 1, 3, 4 and 5 don't apply there: see `workload.md`.
 
 ## Template
 
