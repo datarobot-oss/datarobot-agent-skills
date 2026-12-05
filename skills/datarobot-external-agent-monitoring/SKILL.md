@@ -56,8 +56,11 @@ Follow these steps in order. Present the plan to the user and wait for approval 
    - LlamaIndex → `frameworks/llamaindex.md`
    - PydanticAI → `frameworks/pydantic-ai.md`
    - Generic Python → `frameworks/generic-python.md`
+6. Check whether the agent runs as a DataRobot Workload: a `.datarobot.yaml` with a `workloadId`, `dr workload` or `dr wl` commands in the project's scripts or docs, or the user says so. If it does, skip Step 2 and Steps 4.2 to 4.7: no token, Use Case, `create_use_case.py` or `dr_otel_config.py`. In Step 3, present the changes from [reference/workload.md](reference/workload.md), and keep the framework file's instrumentation that builds no exporter (auto-instrumentors, `Agent.instrument_all()`).
 
 ### Step 2: Check Prerequisites
+
+Skip this step on a Workload (Step 1.6).
 
 1. Ensure `DATAROBOT_API_TOKEN` is available **without having the user paste it into chat** (a pasted token would be logged in the transcript). Check the environment and the project `.env`. If the token is missing, create or update a project `.env` file with the DataRobot variables and have the user paste their Personal API key into **that file** directly (in their editor); read it from there. Ensure `.env` is gitignored. This skill targets existing DataRobot users: create a Personal API key at `<your DataRobot URL>/account/developer-tools` (Personal API keys tab; see the `datarobot-setup` skill). (No DataRobot account at all? https://www.datarobot.com/trial/.)
 2. Check if `DATAROBOT_ENDPOINT` env var is set. If not, ask the user (default: `https://app.datarobot.com/api/v2`).
@@ -70,7 +73,7 @@ Follow these steps in order. Present the plan to the user and wait for approval 
    > **Telemetry targets & the `service.name` rule.** The target is an **entity**, referenced as `<entity_type>-<entity_id>`. Three types exist:
    > - **Use Case** — `experiment_container-<use_case_id>` (the default for this skill; resolved by `create_use_case.py`).
    > - **Shell deployment** — `deployment-<deployment_id>` (optional; Step 4.6).
-   > - **Workload** — when the agent **runs as a DataRobot Workload** (deployed via the Workload API / `dr workload up`; see the `datarobot-workload-api` skill). Skip the Use Case, `configure_otel()` and the `service.name` rule below: follow [Running as a DataRobot Workload](#running-as-a-datarobot-workload).
+   > - **Workload** — when the agent **runs as a DataRobot Workload** (deployed via the Workload API / `dr workload up`; see the `datarobot-workload-api` skill). Skip the Use Case, `configure_otel()` and the `service.name` rule below: follow [reference/workload.md](reference/workload.md).
    >
    > **Critical — set `service.name` to the entity.** DataRobot attributes a trace to its entity by parsing the OTLP **`service.name`** resource attribute as `<entity_type>-<entity_id>`. So the exported spans' `service.name` **must equal `DATAROBOT_ENTITY_ID`** (set it on the OTel `Resource` — see `dr_otel_config.py`), in addition to the `X-DataRobot-Entity-Id` header. A default `service.name` (e.g. the agent/app name) matches no entity, so the traces are accepted but **silently never appear in the UI** — the most common "no traces" cause.
 5. Check if the `datarobot` Python SDK is available. If not, install it: `pip install datarobot`.
@@ -92,6 +95,8 @@ Tell the user what you detected and present the changes you will make:
 **Wait for user approval before executing.** If the user has already given explicit consent to implement or deploy, that counts as approval — no need to re-ask.
 
 ### Step 4: Execute
+
+On a Workload (Step 1.6), run only 4.1, then apply [reference/workload.md](reference/workload.md).
 
 1. **Add dependencies** to the project's dependency file:
    - `opentelemetry-sdk`
@@ -162,21 +167,11 @@ Tell the user what you detected and present the changes you will make:
 
 Generate a `dr_otel_config.py` with a `configure_otel()` function that the project calls at startup, before any agent code runs. The **full annotated template lives in `reference/dr_otel_config.md` — read it before generating code.** Framework-specific files in `frameworks/` layer additional setup on top.
 
-**Critical rules** (except on a Workload, see [Running as a DataRobot Workload](#running-as-a-datarobot-workload)):
-1. Always pass `endpoint=` and `headers=` directly to exporters — NEVER use `OTEL_EXPORTER_OTLP_*` env vars (some frameworks detect these and create conflicting providers)
+**Critical rules:**
+1. Always pass `endpoint=` and `headers=` directly to exporters — NEVER use `OTEL_EXPORTER_OTLP_*` env vars (some frameworks detect these and create conflicting providers). On a Workload, do the opposite: see [reference/workload.md](reference/workload.md)
 2. Be additive — add DataRobot as an additional span processor to any existing TracerProvider, don't replace it
-3. Use `SimpleSpanProcessor` (not Batch) to avoid flush-before-shutdown issues
+3. Use `SimpleSpanProcessor` (not Batch) to avoid flush-before-shutdown issues. In a web server on a Workload, use the batch processors
 4. Use DELTA temporality for metrics (required by DataRobot)
-
-## Running as a DataRobot Workload
-
-The platform runs the telemetry pipeline for a Workload. It injects the OTLP endpoint, the credentials, the protocol and the resource attributes as `OTEL_*` environment variables, and its collector files every span under the Workload. So on a Workload, use those variables instead of `configure_otel()`:
-
-- Create exporters with no `endpoint=` or `headers=` (`OTLPSpanExporter()`), or start the app with `opentelemetry-instrument`. Any SDK that reads the standard variables works, such as `@vercel/otel` in Next.js.
-- Don't set or override `OTEL_EXPORTER_OTLP_*` or `OTEL_SERVICE_NAME`. An override that rebuilds the endpoint or the headers gets 401, and the data is dropped.
-- No Use Case, `DATAROBOT_ENTITY_ID` or `DATAROBOT_API_TOKEN` is needed. `service.name` doesn't matter: the collector rewrites it to `workload-<workload_id>`.
-- In a web server, use `BatchSpanProcessor` and `BatchLogRecordProcessor`. Simple processors export on the request path: about 1 s per request, and with an unreachable collector the Workload went `errored`.
-- Traces appear in the Workload's **Console → Deployed workloads → Tracing** tab, and from `GET /api/v2/otel/workload/<workload_id>/traces/`.
 
 **Provider initialization order:** some frameworks override the global TracerProvider at startup (notably Google ADK), which drops the DataRobot exporter. The additive pattern and per-framework workarounds (e.g. lazy injection via callbacks) are covered in `reference/dr_otel_config.md` and the framework reference files — always check them.
 
@@ -295,8 +290,8 @@ datarobot
 
 ## Best practices
 
-1. **Call `configure_otel()` before any agent/framework initialization** — some frameworks capture the provider at import time
-2. **Never set `OTEL_EXPORTER_OTLP_*` env vars** — pass endpoint and headers directly to exporters to avoid conflicts. On a Workload, use the injected ones instead (see [Running as a DataRobot Workload](#running-as-a-datarobot-workload))
+1. **Call `configure_otel()` before any agent/framework initialization** — some frameworks capture the provider at import time. Not on a Workload: it uses the injected variables instead
+2. **Never set `OTEL_EXPORTER_OTLP_*` env vars** — pass endpoint and headers directly to exporters to avoid conflicts. On a Workload, use the injected ones instead (see [reference/workload.md](reference/workload.md))
 3. **Use `SimpleSpanProcessor`** over `BatchSpanProcessor` — avoids flush issues on short-lived processes. In a web server on a Workload, use the batch processors
 4. **DELTA temporality for metrics** — DataRobot requires delta aggregation for counters and histograms
 5. **Check framework reference files** for initialization order issues before generating code

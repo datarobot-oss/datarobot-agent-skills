@@ -11,7 +11,7 @@ This is the core `configure_otel()` function to generate for every project, rega
 
 The `DATAROBOT_ENTITY_ID` at runtime is the Use Case entity (`experiment_container-<use_case_id>`) by default, or a deployment entity (`deployment-<id>`) if a shell deployment was used instead.
 
-**Don't use this template on a DataRobot Workload.** The platform injects the `OTEL_EXPORTER_OTLP_*` variables, and those rules are reversed there: see "Running as a DataRobot Workload" in SKILL.md.
+**Don't use this template on a DataRobot Workload.** The platform injects the `OTEL_EXPORTER_OTLP_*` variables, so rules 1, 3, 4 and 5 don't apply there: see `workload.md`.
 
 ## Template
 
