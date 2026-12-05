@@ -18,6 +18,11 @@ Version bumps, `[Unreleased]` renames, and releases are automated&mdash;see
 
 - `repo`: Removed the datarobot-agent-tester e2e skill suite: the `Test Skills E2E` workflow, `tests/e2e`, the `e2e` dependency group, the pre-commit hook, `task setup`, `task test:e2e` and `.env.example`.
 
+### Fixed
+
+- `datarobot-external-agent-monitoring`: On a DataRobot Workload, use the injected `OTEL_EXPORTER_OTLP_*` variables and the batch processors, instead of `configure_otel()`. The "never use `OTEL_EXPORTER_OTLP_*`" and `SimpleSpanProcessor` rules now apply everywhere else.
+- `datarobot-workload-api`: Traces from a Workload need the injected `OTEL_*` variables, not a `service.name` of `workload-<id>`: the collector rewrites it.
+
 ## [1.30.0] - 2026-10-29
 
 ### Fixed

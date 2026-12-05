@@ -70,7 +70,7 @@ Follow these steps in order. Present the plan to the user and wait for approval 
    > **Telemetry targets & the `service.name` rule.** The target is an **entity**, referenced as `<entity_type>-<entity_id>`. Three types exist:
    > - **Use Case** — `experiment_container-<use_case_id>` (the default for this skill; resolved by `create_use_case.py`).
    > - **Shell deployment** — `deployment-<deployment_id>` (optional; Step 4.6).
-   > - **Workload** — `workload-<workload_id>`, when the agent **runs as a DataRobot Workload** (deployed via the Workload API / `dr workload up`; see the `datarobot-workload-api` skill). The platform injects `WORKLOAD_ID` into the container, so set `DATAROBOT_ENTITY_ID=workload-${WORKLOAD_ID}` — traces then appear in the workload's own **Console → Deployed workloads → Tracing** tab, with no Use Case required.
+   > - **Workload** — when the agent **runs as a DataRobot Workload** (deployed via the Workload API / `dr workload up`; see the `datarobot-workload-api` skill). Skip the Use Case, `configure_otel()` and the `service.name` rule below: follow [Running as a DataRobot Workload](#running-as-a-datarobot-workload).
    >
    > **Critical — set `service.name` to the entity.** DataRobot attributes a trace to its entity by parsing the OTLP **`service.name`** resource attribute as `<entity_type>-<entity_id>`. So the exported spans' `service.name` **must equal `DATAROBOT_ENTITY_ID`** (set it on the OTel `Resource` — see `dr_otel_config.py`), in addition to the `X-DataRobot-Entity-Id` header. A default `service.name` (e.g. the agent/app name) matches no entity, so the traces are accepted but **silently never appear in the UI** — the most common "no traces" cause.
 5. Check if the `datarobot` Python SDK is available. If not, install it: `pip install datarobot`.
@@ -142,7 +142,7 @@ Tell the user what you detected and present the changes you will make:
 
 2. Provide the user with the env vars to set in their runtime environment:
    - `DATAROBOT_API_TOKEN` — DataRobot API key
-   - `DATAROBOT_ENTITY_ID` — `experiment_container-<use_case_id>` (Use Case target; or `deployment-<id>` for a shell deployment; or `workload-<workload_id>` when the agent runs as a DataRobot Workload — typically `workload-${WORKLOAD_ID}`, the injected id)
+   - `DATAROBOT_ENTITY_ID` — `experiment_container-<use_case_id>` (Use Case target; or `deployment-<id>` for a shell deployment). A Workload needs none of these three variables.
    - `DATAROBOT_OTEL_ENDPOINT` — `{DATAROBOT_ENDPOINT}/otel`
 
 3. Explain how to view the telemetry. For a Use Case target, use the `dr` CLI's `xp`
@@ -162,11 +162,21 @@ Tell the user what you detected and present the changes you will make:
 
 Generate a `dr_otel_config.py` with a `configure_otel()` function that the project calls at startup, before any agent code runs. The **full annotated template lives in `reference/dr_otel_config.md` — read it before generating code.** Framework-specific files in `frameworks/` layer additional setup on top.
 
-**Critical rules:**
+**Critical rules** (except on a Workload, see [Running as a DataRobot Workload](#running-as-a-datarobot-workload)):
 1. Always pass `endpoint=` and `headers=` directly to exporters — NEVER use `OTEL_EXPORTER_OTLP_*` env vars (some frameworks detect these and create conflicting providers)
 2. Be additive — add DataRobot as an additional span processor to any existing TracerProvider, don't replace it
 3. Use `SimpleSpanProcessor` (not Batch) to avoid flush-before-shutdown issues
 4. Use DELTA temporality for metrics (required by DataRobot)
+
+## Running as a DataRobot Workload
+
+The platform runs the telemetry pipeline for a Workload. It injects the OTLP endpoint, the credentials, the protocol and the resource attributes as `OTEL_*` environment variables, and its collector files every span under the Workload. So on a Workload, use those variables instead of `configure_otel()`:
+
+- Create exporters with no `endpoint=` or `headers=` (`OTLPSpanExporter()`), or start the app with `opentelemetry-instrument`. Any SDK that reads the standard variables works, such as `@vercel/otel` in Next.js.
+- Don't set or override `OTEL_EXPORTER_OTLP_*` or `OTEL_SERVICE_NAME`. An override that rebuilds the endpoint or the headers gets 401, and the data is dropped.
+- No Use Case, `DATAROBOT_ENTITY_ID` or `DATAROBOT_API_TOKEN` is needed. `service.name` doesn't matter: the collector rewrites it to `workload-<workload_id>`.
+- In a web server, use `BatchSpanProcessor` and `BatchLogRecordProcessor`. Simple processors export on the request path: about 1 s per request, and with an unreachable collector the Workload went `errored`.
+- Traces appear in the Workload's **Console → Deployed workloads → Tracing** tab, and from `GET /api/v2/otel/workload/<workload_id>/traces/`.
 
 **Provider initialization order:** some frameworks override the global TracerProvider at startup (notably Google ADK), which drops the DataRobot exporter. The additive pattern and per-framework workarounds (e.g. lazy injection via callbacks) are covered in `reference/dr_otel_config.md` and the framework reference files — always check them.
 
@@ -286,8 +296,8 @@ datarobot
 ## Best practices
 
 1. **Call `configure_otel()` before any agent/framework initialization** — some frameworks capture the provider at import time
-2. **Never set `OTEL_EXPORTER_OTLP_*` env vars** — pass endpoint and headers directly to exporters to avoid conflicts
-3. **Use `SimpleSpanProcessor`** over `BatchSpanProcessor` — avoids flush issues on short-lived processes
+2. **Never set `OTEL_EXPORTER_OTLP_*` env vars** — pass endpoint and headers directly to exporters to avoid conflicts. On a Workload, use the injected ones instead (see [Running as a DataRobot Workload](#running-as-a-datarobot-workload))
+3. **Use `SimpleSpanProcessor`** over `BatchSpanProcessor` — avoids flush issues on short-lived processes. In a web server on a Workload, use the batch processors
 4. **DELTA temporality for metrics** — DataRobot requires delta aggregation for counters and histograms
 5. **Check framework reference files** for initialization order issues before generating code
 
@@ -301,8 +311,10 @@ Common errors and solutions:
 | Uploads return 200/202 but traces never show in the UI | `service.name` ≠ the entity id | Set the OTel `Resource` `service.name` to `DATAROBOT_ENTITY_ID` (`<entity_type>-<entity_id>`); DataRobot files a trace by parsing `service.name`, so a default/app service name matches no entity and is dropped from the UI |
 | 401 Unauthorized from OTel endpoint | Invalid API token | Verify `DATAROBOT_API_TOKEN` is correct |
 | 404 from OTel endpoint | Wrong endpoint URL | Ensure `DATAROBOT_OTEL_ENDPOINT` ends with `/otel` |
-| Metrics not appearing | `OTEL_EXPORTER_OTLP_*` env vars set | Remove env vars, use direct exporter config |
-| `DATAROBOT_ENTITY_ID` format error | Missing entity-type prefix | Must be `experiment_container-<use_case_id>` (Use Case), `deployment-<id>`, or `workload-<workload_id>` (Workload), not just `<id>` |
+| Metrics not appearing (not on a Workload) | `OTEL_EXPORTER_OTLP_*` env vars set | Remove env vars, use direct exporter config |
+| 401 in the export logs on a Workload | `OTEL_EXPORTER_OTLP_*` overridden, or `configure_otel()` used | Remove the override and use the injected variables |
+| Workload `errored`, every path answers 409, after adding telemetry | `SimpleSpanProcessor` in a web server, with the collector unreachable | Switch to the batch processors |
+| `DATAROBOT_ENTITY_ID` format error | Missing entity-type prefix | Must be `experiment_container-<use_case_id>` (Use Case) or `deployment-<id>`, not just `<id>` |
 
 ## Resources
 

@@ -277,7 +277,7 @@ trace = httpx.get(
 
 > **`duration` is NANOSECONDS**, summaries and spans. Divide by 1,000,000 for ms before display. Empty `data`: app not instrumented — tell the user to wire up OTEL.
 
-> **To make traces land here**, the workload must export spans with `service.name = workload-${WORKLOAD_ID}` (the injected id) — a default/app `service.name` matches no entity and is dropped despite a 200/202 (top "no traces" cause). Endpoint `${DATAROBOT_ENDPOINT%/api/v2}/otel`; needs `DATAROBOT_API_TOKEN`. Full `configure_otel()`: the `datarobot-external-agent-monitoring` skill, with `DATAROBOT_ENTITY_ID=workload-${WORKLOAD_ID}`.
+> **To make traces land here**, export with the `OTEL_EXPORTER_OTLP_*` variables the platform injects (`OTLPSpanExporter()` with no arguments, or `opentelemetry-instrument`), and don't override them. No token is needed, and `service.name` doesn't matter: the collector rewrites it to `workload-<id>`. Details: "Running as a DataRobot Workload" in the `datarobot-external-agent-monitoring` skill.
 
 ## Metrics + service stats
 
