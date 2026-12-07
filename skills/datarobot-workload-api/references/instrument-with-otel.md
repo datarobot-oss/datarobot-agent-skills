@@ -1,19 +1,19 @@
-# Running as a DataRobot Workload
+# Instrumenting an app or agent that runs as a Workload
 
-Read this instead of `dr_otel_config.md` when the agent runs as a DataRobot Workload (SKILL.md Step 1.6).
+Read this to send traces, logs and metrics from a Python app or agent that runs as a DataRobot Workload. On a Workload, it replaces the `datarobot-external-agent-monitoring` skill's `dr_otel_config.md` template.
 
-The platform runs the telemetry pipeline for a Workload. It injects the OTLP endpoint, the credentials, the protocol and the resource attributes as `OTEL_*` environment variables, and its collector files every span under the Workload. So on a Workload, use those variables instead of `configure_otel()`:
+The platform runs the telemetry pipeline for a Workload. It injects the OTLP endpoint, the credentials, the protocol and the resource attributes as `OTEL_*` environment variables, and its collector files every span under the Workload. So on a Workload, use those variables instead of building exporters from a DataRobot endpoint and key:
 
 - Use the HTTP exporters: the injected protocol is `http/protobuf`, which the gRPC exporters can't send. Add `opentelemetry-exporter-otlp-proto-http`, and create the exporters with no `endpoint=` or `headers=`. Any SDK that reads the standard variables works, such as `@vercel/otel` in Next.js.
-- SKILL.md critical rule 2 still applies: add to an existing provider, don't replace it. Rule 4 doesn't: metrics arrive with the injected settings and the SDK's default temporality.
+- Add to an existing provider, don't replace it: a framework may already have set one. DELTA temporality isn't needed: metrics arrive with the injected settings and the SDK's default temporality.
 - Don't set or override `OTEL_EXPORTER_OTLP_*` or `OTEL_SERVICE_NAME`. An override that rebuilds the endpoint or the headers gets 401, and the data is dropped.
 - No Use Case, `DATAROBOT_ENTITY_ID` or `DATAROBOT_API_TOKEN` is needed. `service.name` doesn't matter: the collector rewrites it to `workload-<workload_id>`.
 - In a web server, use `BatchSpanProcessor` and `BatchLogRecordProcessor`. Simple processors export on the request path: about 1 s per request, and with an unreachable collector the Workload went `errored`.
-- Traces appear in the Workload's **Console → Deployed workloads → Tracing** tab, and from `GET /api/v2/otel/workload/<workload_id>/traces/`. Check there instead of running `verify_otel_connection.py`.
+- Traces appear in the Workload's **Console → Deployed workloads → Tracing** tab, and from `GET /api/v2/otel/workload/<workload_id>/traces/`. Check there: the monitoring skill's `verify_otel_connection.py` needs a DataRobot entity and key, which a Workload doesn't use.
 
-## Set up the providers (Step 4.3)
+## Set up the providers
 
-Generate `dr_otel_config.py` with this function in place of `configure_otel()`, and call it where the framework file calls `configure_otel()`:
+Put this function in the app (for example `dr_otel_config.py`), and call it once at startup, before the agent or framework initializes. With the monitoring skill, it takes the place of `configure_otel()`: call it where that skill's framework file calls `configure_otel()`.
 
 ```python
 import logging
@@ -66,7 +66,7 @@ def configure_workload_otel():
 
 Tested against a local OTLP receiver with SDK 1.45 and 1.46: traces, logs and metrics went to `OTEL_EXPORTER_OTLP_ENDPOINT` with the `OTEL_EXPORTER_OTLP_HEADERS` values and the `OTEL_RESOURCE_ATTRIBUTES` resource.
 
-Keep the rest of the framework file's Step 4.3 and 4.4 wiring: auto-instrumentors, `Agent.instrument_all()`, the Tensile lines (after `configure_workload_otel()`), and `dr_agent_metrics.py`. Drop only what builds an exporter or reads `DATAROBOT_*`.
+For an agent framework, keep the monitoring skill's framework instrumentation (its Steps 4.3 and 4.4): auto-instrumentors, `Agent.instrument_all()`, the Tensile lines (after `configure_workload_otel()`), and `dr_agent_metrics.py`. Drop only what builds an exporter or reads `DATAROBOT_*`.
 
 ## With no code changes
 
@@ -74,4 +74,4 @@ Instead of `configure_workload_otel()`, add `opentelemetry-distro`, run `opentel
 
 ## Google ADK: out of scope
 
-This skill doesn't cover Google ADK on a Workload yet. ADK reads the `OTEL_EXPORTER_OTLP_*` variables to set up its own exporters, and `frameworks/google-adk.md` depends on them being unset, but a Workload always sets them. Neither path has been tested there. Tell the user, and don't generate the ADK files for a Workload.
+Google ADK on a Workload isn't covered yet. ADK reads the `OTEL_EXPORTER_OTLP_*` variables to set up its own exporters, and the monitoring skill's `frameworks/google-adk.md` depends on them being unset, but a Workload always sets them. Neither path has been tested there. Tell the user, and don't generate the ADK files for a Workload.
