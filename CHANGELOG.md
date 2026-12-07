@@ -14,6 +14,8 @@ Version bumps, `[Unreleased]` renames, and releases are automated&mdash;see
 
 ## [Unreleased]
 
+## [1.33.0] - 2026-12-07
+
 ### Fixed
 
 - `datarobot-external-agent-monitoring`: On a Workload, tell the agent to load the `datarobot-workload-api` skill for the instrumentation instructions, instead of pointing at a file in that skill that isn't in its context. `datarobot-workload-api` lists instrumenting a workload's app in its description and jobs.
