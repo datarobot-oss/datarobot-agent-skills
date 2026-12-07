@@ -14,6 +14,8 @@ Version bumps, `[Unreleased]` renames, and releases are automated&mdash;see
 
 ## [Unreleased]
 
+## [1.32.0] - 2026-12-07
+
 ### Fixed
 
 - `datarobot-external-agent-monitoring`: On a DataRobot Workload, follow `references/instrument-with-otel.md` in `datarobot-workload-api` instead of `configure_otel()`, and keep the framework instrumentors. A `.workload-id` file also marks a Workload. Google ADK on a Workload is out of scope. The "never use `OTEL_EXPORTER_OTLP_*`", `SimpleSpanProcessor` and DELTA rules now apply everywhere else.
