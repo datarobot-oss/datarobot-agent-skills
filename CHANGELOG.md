@@ -14,6 +14,11 @@ Version bumps, `[Unreleased]` renames, and releases are automated&mdash;see
 
 ## [Unreleased]
 
+### Fixed
+
+- `datarobot-external-agent-monitoring`: On a DataRobot Workload, follow `references/instrument-with-otel.md` in `datarobot-workload-api` instead of `configure_otel()`, and keep the framework instrumentors. A `.workload-id` file also marks a Workload. Google ADK on a Workload is out of scope. The "never use `OTEL_EXPORTER_OTLP_*`", `SimpleSpanProcessor` and DELTA rules now apply everywhere else.
+- `datarobot-workload-api`: New `references/instrument-with-otel.md`: build the trace, log and metric providers from the injected `OTEL_EXPORTER_OTLP_*` variables with the batch processors, or use `opentelemetry-instrument`. Traces from a Workload need those variables, not a `service.name` of `workload-<id>`: the collector rewrites it.
+
 ## [1.31.0] - 2026-12-07
 
 ### Removed
