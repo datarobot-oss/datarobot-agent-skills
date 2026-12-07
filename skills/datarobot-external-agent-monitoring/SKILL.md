@@ -102,6 +102,7 @@ On a Workload (Step 1.6), run 4.1, 4.3 and 4.4 as the Workload reference (Step 1
    - `opentelemetry-sdk`
    - `opentelemetry-api`
    - `opentelemetry-exporter-otlp-proto-http`
+   - `opentelemetry-instrumentation-logging` (SDK 1.46+ moved `LoggingHandler` there)
    - Framework-specific packages (see framework reference file)
 
 2. **Generate `dr_otel_config.py`** using the generic pattern below, adapted per the framework reference file.
@@ -276,6 +277,7 @@ Required for instrumentation (added to user's project):
 opentelemetry-sdk
 opentelemetry-api
 opentelemetry-exporter-otlp-proto-http
+opentelemetry-instrumentation-logging
 ```
 
 Recommended, for intelligent trace analysis via Tensile (see the framework reference file):
