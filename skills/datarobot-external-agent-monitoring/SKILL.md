@@ -97,6 +97,7 @@ Tell the user what you detected and present the changes you will make:
    - `opentelemetry-sdk`
    - `opentelemetry-api`
    - `opentelemetry-exporter-otlp-proto-http`
+   - `opentelemetry-instrumentation-logging` (SDK 1.46+ moved `LoggingHandler` there)
    - Framework-specific packages (see framework reference file)
 
 2. **Generate `dr_otel_config.py`** using the generic pattern below, adapted per the framework reference file.
@@ -271,6 +272,7 @@ Required for instrumentation (added to user's project):
 opentelemetry-sdk
 opentelemetry-api
 opentelemetry-exporter-otlp-proto-http
+opentelemetry-instrumentation-logging
 ```
 
 Recommended, for intelligent trace analysis via Tensile (see the framework reference file):

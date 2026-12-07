@@ -18,6 +18,10 @@ Version bumps, `[Unreleased]` renames, and releases are automated&mdash;see
 
 - `repo`: Removed the datarobot-agent-tester e2e skill suite: the `Test Skills E2E` workflow, `tests/e2e`, the `e2e` dependency group, the pre-commit hook, `task setup`, `task test:e2e` and `.env.example`.
 
+### Fixed
+
+- `datarobot-external-agent-monitoring`: The generated `dr_otel_config.py` and `verify_otel_connection.py` failed to import on OpenTelemetry SDK 1.46, which moved `LoggingHandler` to `opentelemetry-instrumentation-logging`. They now import it from either place, and the skill adds that package.
+
 ## [1.30.0] - 2026-10-29
 
 ### Fixed

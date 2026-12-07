@@ -25,7 +25,7 @@ import sys
 from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
+from opentelemetry.sdk._logs import LoggerProvider
 from opentelemetry.sdk._logs.export import SimpleLogRecordProcessor
 from opentelemetry.sdk.metrics import (
     Counter,
@@ -40,6 +40,11 @@ from opentelemetry.sdk.metrics.export import (
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+
+try:
+    from opentelemetry.sdk._logs import LoggingHandler  # SDK 1.45 and earlier
+except ImportError:  # SDK 1.46+ moved it to opentelemetry-instrumentation-logging
+    from opentelemetry.instrumentation.logging.handler import LoggingHandler
 
 
 def verify_connection() -> dict:
