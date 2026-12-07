@@ -1,6 +1,6 @@
 # Google ADK — DataRobot OTel Integration
 
-Not for an agent that runs as a DataRobot Workload: a Workload always sets the `OTEL_EXPORTER_OTLP_*` variables this file depends on being unset. See `references/instrument-with-otel.md` in the `datarobot-workload-api` skill.
+Not for an agent that runs as a DataRobot Workload: a Workload always sets the `OTEL_EXPORTER_OTLP_*` variables this file depends on being unset. Google ADK on a Workload isn't covered yet: tell the user.
 
 ## Critical: ADK Overwrites the Global TracerProvider
 

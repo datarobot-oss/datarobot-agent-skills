@@ -8,6 +8,7 @@ description: >-
   credentials as env vars; diagnose stuck/errored/crash-looping workloads
   (CrashLoopBackOff, ImagePullBackOff, OOMKilled, probe failures, exec format
   error); pull application logs/OpenTelemetry traces/metrics/request stats;
+  instrument a workload's app or agent to send OpenTelemetry data;
   create or iterate container artifacts; build images server-side; lock
   artifacts for production; zero-downtime rolling artifact replacement.
 ---
@@ -18,7 +19,7 @@ Runs containers as managed, autoscalable DataRobot services. Four jobs — pick 
 
 1. **Create / configure / scale** — deploy a container; change replicas, resources, autoscaling, bundle; inject credentials
 2. **Diagnose** — workload stuck, errored, or crash-looping
-3. **Observe** — logs, traces, metrics, service stats for a running workload
+3. **Observe** — logs, traces, metrics, service stats for a running workload; instrument its app or agent with OpenTelemetry: `references/instrument-with-otel.md`
 4. **Artifact lifecycle** — iterate drafts, build images, lock for production, roll out new versions
 
 ## Prerequisites
