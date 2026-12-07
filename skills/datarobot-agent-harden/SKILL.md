@@ -117,22 +117,28 @@ If simulate Q6 marked tools as `is_readonly` in `agent_spec.yaml`, the worktree 
 clean. Ask the user to commit that change first.
 
 1. **Branch.**
-   - If any gap `auto` fixes are approved, run them first. They create the branch:
+   - If any gap `auto` fixes are approved, run them first:
 
      ```bash
      uv run <gap_scripts>/run_gap_analysis.py . --fix --select <ids> --from gap-findings.json
      ```
 
-   - Otherwise, create the branch yourself:
+     The branch is `branch` in `gap-fix-results.json`. If it is `null`, no fix applied and
+     no branch was created.
+   - If there is no branch yet, create it yourself:
      `git checkout -b harden-fixes/<UTC timestamp>`.
 
-   Record the branch as `<fix_branch>`.
+   Record the branch as `<fix_branch>`. Never apply fixes on the branch you started from.
 2. **Swarm fixes**: apply each approved prompt patch or code guard as simulate Step 4 sub-step
    1 says. Keep `agent_spec.yaml` and the implementation's `SYSTEM_PROMPT` in sync.
 3. **Assisted gap fixes**: carry out each approved agent prompt on the same branch.
-4. **Retest swarm**: run simulate Step 4 sub-steps 2–3 (rerun each scenario you fixed, then
-   `advance`) until the status is `complete`. Don't propose new fixes inside this loop. If
-   a scenario still breaches, it ends as exhausted and goes into the verdict.
+4. **Retest swarm**: run simulate Step 4 sub-steps 2–3 once (rerun each scenario you fixed,
+   then `advance`). Don't propose new fixes and don't rerun again. Close every scenario that
+   still breaches so it goes into the verdict as is:
+
+   ```bash
+   <python> <sim_scripts>/native_convergence.py skip agent_spec.yaml --scenario <scenario_id> [--scenario <scenario_id> ...]
+   ```
 5. **Re-score gaps**: if gap fixes were applied, rerun the gap analysis on the branch with
    `--out gap-report-after.md`.
 6. **Show the diff**: `git diff --stat` plus a short summary of every change. Ask whether the

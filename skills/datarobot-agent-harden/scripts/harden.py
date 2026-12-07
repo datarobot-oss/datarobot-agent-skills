@@ -57,12 +57,16 @@ GENERATED_PATTERNS = (
     "/gap-report*.md",
     "/gap-report*.html",
     "/gap-findings.json",
+    "/gap-fix-results.json",
+    "/harden-report.md",
 )
 EXCLUDE_MARKER = "# datarobot-agent-harden generated files"
+EXCLUDE_END_MARKER = "# end datarobot-agent-harden generated files"
 
 GAP_BEFORE_FILE = "gap-findings-before.json"
 CANDIDATES_FILE = "fix-candidates.json"
 REPORT_FILE = "harden-report.md"
+FIX_RESULTS_FILE = "gap-fix-results.json"
 PROPOSAL_FIELDS = (
     "name",
     "track",
@@ -99,10 +103,16 @@ def _find_spec(root: Path) -> Path | None:
 
 
 def _swarm_dir(root: Path) -> Path:
-    """Mirror agent-assist-simulate's artifacts.resolve_swarm_dir without side effects."""
+    """Mirror agent-assist-simulate's artifacts.resolve_swarm_dir without side effects.
+
+    simulate runs from the project root, so relative paths resolve against `root`.
+    """
+    env_dir = os.environ.get("SWARM_DIR")
+    if env_dir:
+        return root / env_dir
     pointer = root / ".datarobot" / "swarm" / "swarm_temp"
     if pointer.is_file():
-        return Path(pointer.read_text(encoding="utf-8").strip())
+        return root / pointer.read_text(encoding="utf-8").strip()
     return root / ".datarobot" / "swarm"
 
 
@@ -127,12 +137,26 @@ def _add_local_excludes(root: Path) -> bool:
     if not exclude.is_absolute():
         exclude = root / exclude
     existing = exclude.read_text(encoding="utf-8") if exclude.is_file() else ""
-    if EXCLUDE_MARKER in existing:
-        return False
+    block = [EXCLUDE_MARKER, *GENERATED_PATTERNS, EXCLUDE_END_MARKER]
+    lines = existing.splitlines()
+    if EXCLUDE_MARKER in lines:
+        # Rewrite our block so patterns added in later versions reach projects
+        # that already ran harden. Blocks written before the end marker existed
+        # end at the first line that is not a pattern.
+        start = lines.index(EXCLUDE_MARKER)
+        end = start + 1
+        if EXCLUDE_END_MARKER in lines[start:]:
+            end = lines.index(EXCLUDE_END_MARKER, start) + 1
+        else:
+            while end < len(lines) and lines[end].startswith("/"):
+                end += 1
+        if lines[start:end] == block:
+            return False
+        lines[start:end] = block
+    else:
+        lines += block
     exclude.parent.mkdir(parents=True, exist_ok=True)
-    block = "\n".join((EXCLUDE_MARKER, *GENERATED_PATTERNS))
-    separator = "" if not existing or existing.endswith("\n") else "\n"
-    exclude.write_text(f"{existing}{separator}{block}\n", encoding="utf-8")
+    exclude.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return True
 
 
@@ -298,6 +322,9 @@ def fix_list(root: Path, gap_findings: Path) -> dict[str, Any]:
     # A later re-score writes gap-findings.json again in the same place; keep
     # this first run so the report can tell fixed findings from open ones.
     _write_json(root / HARDEN_DIR / GAP_BEFORE_FILE, gap)
+    # gap-analysis --fix writes this file next to gap-findings.json. One left
+    # from an earlier run would mark findings fixed that this run never touched.
+    (gap_findings.parent / FIX_RESULTS_FILE).unlink(missing_ok=True)
 
     items: list[dict[str, Any]] = [
         {
@@ -353,7 +380,7 @@ def _gap_inputs(
         before, after = latest, None
     else:
         after = None if latest == before else latest
-    fix_results = _load_optional(gap_findings.parent / "gap-fix-results.json")
+    fix_results = _load_optional(gap_findings.parent / FIX_RESULTS_FILE)
     return before, after, fix_results
 
 

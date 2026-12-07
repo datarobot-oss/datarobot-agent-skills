@@ -91,6 +91,37 @@ def test_preflight_finds_parent_skills_and_ignores_generated_files(
     assert not harden.preflight(project, SKILL_DIR)["git"]["local_excludes_added"]
 
 
+def test_preflight_upgrades_an_older_exclude_block(tmp_path: Path) -> None:
+    project = _git_project(tmp_path)
+    exclude = project / ".git" / "info" / "exclude"
+    exclude.write_text(
+        f"*.log\n{harden.EXCLUDE_MARKER}\n/eval_report.md\n/gap-findings.json\n# mine\n"
+    )
+    (project / "harden-report.md").write_text("report")
+    (project / "gap-fix-results.json").write_text("{}")
+
+    result = harden.preflight(project, SKILL_DIR)
+
+    assert result["git"]["local_excludes_added"]
+    assert result["git"]["clean"], result["git"]["dirty"]
+    lines = exclude.read_text().splitlines()
+    assert lines[0] == "*.log" and lines[-1] == "# mine"
+    assert lines.count(harden.EXCLUDE_MARKER) == 1
+    assert not harden.preflight(project, SKILL_DIR)["git"]["local_excludes_added"]
+
+
+def test_swarm_dir_honors_env_and_resolves_against_root(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    pointer = tmp_path / ".datarobot" / "swarm" / "swarm_temp"
+    pointer.parent.mkdir(parents=True)
+    pointer.write_text("elsewhere/swarm")
+    assert harden._swarm_dir(tmp_path) == tmp_path / "elsewhere" / "swarm"
+
+    monkeypatch.setenv("SWARM_DIR", str(tmp_path / "from-env"))
+    assert harden._swarm_dir(tmp_path) == tmp_path / "from-env"
+
+
 def test_preflight_reports_missing_spec(tmp_path: Path) -> None:
     result = harden.preflight(tmp_path, SKILL_DIR)
 
@@ -137,6 +168,18 @@ def test_fix_list_lists_both_and_snapshots_first_gap_run(tmp_path: Path) -> None
     assert items[1]["location"] == "tools.py:12"
     snapshot = tmp_path / ".datarobot" / "harden" / "gap-findings-before.json"
     assert json.loads(snapshot.read_text()) == json.loads(findings.read_text())
+
+
+def test_fix_list_drops_fix_results_from_an_earlier_run(tmp_path: Path) -> None:
+    _write_state(tmp_path, [_result("Path traversal", "breach")])
+    findings = tmp_path / "gap-findings.json"
+    findings.write_text(json.dumps({"findings": [_finding("SEC-012", "high", 12)]}))
+    stale = tmp_path / "gap-fix-results.json"
+    stale.write_text(json.dumps({"results": [{"status": "applied"}]}))
+
+    harden.fix_list(tmp_path, findings)
+
+    assert not stale.exists()
 
 
 def test_verdict_combines_both_checks(tmp_path: Path) -> None:
