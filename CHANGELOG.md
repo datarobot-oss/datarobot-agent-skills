@@ -20,7 +20,7 @@ Version bumps, `[Unreleased]` renames, and releases are automated&mdash;see
 
 ### Fixed
 
-- `datarobot-external-agent-monitoring`: On a DataRobot Workload, use the injected `OTEL_EXPORTER_OTLP_*` variables and the batch processors, instead of `configure_otel()`. The "never use `OTEL_EXPORTER_OTLP_*`" and `SimpleSpanProcessor` rules now apply everywhere else.
+- `datarobot-external-agent-monitoring`: On a DataRobot Workload, build the providers from the injected `OTEL_EXPORTER_OTLP_*` variables with the batch processors, instead of `configure_otel()`, and keep the framework instrumentors. A `.workload-id` file also marks a Workload. Google ADK on a Workload is out of scope. The "never use `OTEL_EXPORTER_OTLP_*`", `SimpleSpanProcessor` and DELTA rules now apply everywhere else.
 - `datarobot-workload-api`: Traces from a Workload need the injected `OTEL_*` variables, not a `service.name` of `workload-<id>`: the collector rewrites it.
 
 ## [1.30.0] - 2026-10-29

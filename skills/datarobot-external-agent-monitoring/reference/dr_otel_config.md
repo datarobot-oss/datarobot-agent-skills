@@ -98,9 +98,8 @@ def configure_otel():
         return
     # DataRobot files each trace under the entity named by the span's
     # service.name, parsed as "<entity_type>-<entity_id>". It MUST equal
-    # DATAROBOT_ENTITY_ID (e.g. "experiment_container-<id>", "deployment-<id>",
-    # or "workload-<id>") -- otherwise spans upload fine (200/202) but never
-    # appear in the UI. The entity header alone is not enough; the tracing UI
+    # DATAROBOT_ENTITY_ID (e.g. "experiment_container-<id>" or "deployment-<id>")
+    # -- otherwise spans upload fine (200/202) but never appear in the UI. The entity header alone is not enough; the tracing UI
     # filters on service.name.
     entity_id = os.environ.get("DATAROBOT_ENTITY_ID", "")
     resource = Resource.create({"service.name": entity_id} if entity_id else {})

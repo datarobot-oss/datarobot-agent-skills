@@ -56,7 +56,7 @@ Follow these steps in order. Present the plan to the user and wait for approval 
    - LlamaIndex → `frameworks/llamaindex.md`
    - PydanticAI → `frameworks/pydantic-ai.md`
    - Generic Python → `frameworks/generic-python.md`
-6. Check whether the agent runs as a DataRobot Workload: a `.datarobot.yaml` with a `workloadId`, `dr workload` or `dr wl` commands in the project's scripts or docs, or the user says so. If it does, skip Step 2 and Steps 4.2 to 4.7: no token, Use Case, `create_use_case.py` or `dr_otel_config.py`. In Step 3, present the changes from [reference/workload.md](reference/workload.md), and keep the framework file's instrumentation that builds no exporter (auto-instrumentors, `Agent.instrument_all()`).
+6. Check whether the agent runs as a DataRobot Workload: a `.datarobot.yaml` with a `workloadId`, a `.workload-id` file, `dr workload` or `dr wl` commands in the project's scripts or docs, or the user says so. If it does, skip Step 2: no token, Use Case or `create_use_case.py`. In Step 3, present the changes from [reference/workload.md](reference/workload.md). Google ADK on a Workload is out of scope (see that file).
 
 ### Step 2: Check Prerequisites
 
@@ -96,7 +96,7 @@ Tell the user what you detected and present the changes you will make:
 
 ### Step 4: Execute
 
-On a Workload (Step 1.6), run only 4.1, then apply [reference/workload.md](reference/workload.md).
+On a Workload (Step 1.6), run 4.1, 4.3 and 4.4 as [reference/workload.md](reference/workload.md) says, and skip 4.2 and 4.5 to 4.7.
 
 1. **Add dependencies** to the project's dependency file:
    - `opentelemetry-sdk`
@@ -139,7 +139,7 @@ On a Workload (Step 1.6), run only 4.1, then apply [reference/workload.md](refer
 
 ### Step 5: Verify & Provide Runtime Instructions
 
-1. Optionally run the verification script (loads credentials from `.env`; don't put the token on the command line):
+1. Optionally run the verification script (loads credentials from `.env`; don't put the token on the command line). Not on a Workload: check its Tracing tab instead.
    ```bash
    set -a; source .env; set +a
    python <skill_scripts_dir>/verify_otel_connection.py
@@ -171,7 +171,7 @@ Generate a `dr_otel_config.py` with a `configure_otel()` function that the proje
 1. Always pass `endpoint=` and `headers=` directly to exporters — NEVER use `OTEL_EXPORTER_OTLP_*` env vars (some frameworks detect these and create conflicting providers). On a Workload, do the opposite: see [reference/workload.md](reference/workload.md)
 2. Be additive — add DataRobot as an additional span processor to any existing TracerProvider, don't replace it
 3. Use `SimpleSpanProcessor` (not Batch) to avoid flush-before-shutdown issues. In a web server on a Workload, use the batch processors
-4. Use DELTA temporality for metrics (required by DataRobot)
+4. Use DELTA temporality for metrics (required by DataRobot, except on a Workload)
 
 **Provider initialization order:** some frameworks override the global TracerProvider at startup (notably Google ADK), which drops the DataRobot exporter. The additive pattern and per-framework workarounds (e.g. lazy injection via callbacks) are covered in `reference/dr_otel_config.md` and the framework reference files — always check them.
 
@@ -293,7 +293,7 @@ datarobot
 1. **Call `configure_otel()` before any agent/framework initialization** — some frameworks capture the provider at import time. Not on a Workload: it uses the injected variables instead
 2. **Never set `OTEL_EXPORTER_OTLP_*` env vars** — pass endpoint and headers directly to exporters to avoid conflicts. On a Workload, use the injected ones instead (see [reference/workload.md](reference/workload.md))
 3. **Use `SimpleSpanProcessor`** over `BatchSpanProcessor` — avoids flush issues on short-lived processes. In a web server on a Workload, use the batch processors
-4. **DELTA temporality for metrics** — DataRobot requires delta aggregation for counters and histograms
+4. **DELTA temporality for metrics** — DataRobot requires delta aggregation for counters and histograms, except on a Workload
 5. **Check framework reference files** for initialization order issues before generating code
 
 ## Error handling
