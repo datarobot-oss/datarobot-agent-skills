@@ -56,7 +56,7 @@ Follow these steps in order. Present the plan to the user and wait for approval 
    - LlamaIndex → `frameworks/llamaindex.md`
    - PydanticAI → `frameworks/pydantic-ai.md`
    - Generic Python → `frameworks/generic-python.md`
-6. Check whether the agent runs as a DataRobot Workload: a `.datarobot.yaml` with a `workloadId`, a `.workload-id` file, `dr workload` or `dr wl` commands in the project's scripts or docs, or the user says so. If it does, skip Step 2: no token, Use Case or `create_use_case.py`. Load the `datarobot-workload-api` skill, and follow its instructions for instrumenting an app (they're in that skill's `references/instrument-with-otel.md`, not here). In Step 3, present the changes they give. If that skill isn't installed, tell the user it's needed and stop. Google ADK on a Workload is out of scope.
+6. This skill does not cover running Google ADK services on Workload API. The `datarobot-workload-api` skill covers that. To check, look for a `.datarobot.yaml` with a `workloadId`, a `.workload-id` file, `dr workload` or `dr wl` commands in the project's scripts or docs. 
 
 ### Step 2: Check Prerequisites
 
