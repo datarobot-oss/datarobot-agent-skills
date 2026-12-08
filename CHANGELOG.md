@@ -14,6 +14,8 @@ Version bumps, `[Unreleased]` renames, and releases are automated&mdash;see
 
 ## [Unreleased]
 
+## [1.34.0] - 2026-12-08
+
 ### Added
 
 - `datarobot-agent-harden`: New skill. Runs swarm simulation (`agent-assist-simulate`) and then gap analysis (`datarobot-gap-analysis`) on one agent, presents the fixes from both as one list with a single approval step, applies the approved ones on one local branch, saves swarm breaches to `user_datasets/` as regression cases, and gives one readiness verdict with links to each skill's own report.
