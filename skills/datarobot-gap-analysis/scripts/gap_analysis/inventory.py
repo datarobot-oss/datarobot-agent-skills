@@ -80,6 +80,21 @@ _DEF_EXCLUDE = [
     "**/package-lock.json",
 ]
 
+# The skill's own output. A report saved inside the repo it describes is read
+# as evidence on the next run (model ids it quotes look like unapproved models,
+# quoted secrets like leaked ones), so it is never scanned: matched by its
+# default names, or, for a report saved under another name, by REPORT_MARKER,
+# which the Markdown and HTML renderers write near the top of every report.
+REPORT_MARKER = "datarobot-gap-analysis:generated-report"
+_REPORT_GLOBS = [
+    "**/gap-report*.md",
+    "**/gap-report*.html",
+    "**/gap-findings.json",
+    "**/gap-fix-results.json",
+]
+_REPORT_MARKER_EXTS = {".md", ".html", ".htm"}
+_REPORT_MARKER_HEAD_BYTES = 2048
+
 _PY_VER_RE = re.compile(
     r"(?:python_requires|requires-python)\s*=\s*['\"]?[^0-9]*([0-9]+\.[0-9]+)"
 )
@@ -116,6 +131,20 @@ def glob_match(rel: str, pattern: str) -> bool:
 
 def _excluded(rel: str, patterns: list[str]) -> bool:
     return any(glob_match(rel, pat) for pat in patterns)
+
+
+def is_generated_report(path: Path, rel: str) -> bool:
+    """True for a report this skill wrote (see REPORT_MARKER)."""
+    if _excluded(rel, _REPORT_GLOBS):
+        return True
+    if path.suffix.lower() not in _REPORT_MARKER_EXTS:
+        return False
+    try:
+        with path.open("rb") as fh:
+            head = fh.read(_REPORT_MARKER_HEAD_BYTES)
+    except OSError:
+        return False
+    return REPORT_MARKER.encode() in head
 
 
 @dataclass(frozen=True)
@@ -205,6 +234,8 @@ def _iter_files(root: Path, exclude: list[str]) -> Iterator[tuple[Path, str]]:
             continue
         rel = p.relative_to(root).as_posix()
         if rel in ignored or _excluded(rel, exclude):
+            continue
+        if is_generated_report(p, rel):
             continue
         yield p, rel
 

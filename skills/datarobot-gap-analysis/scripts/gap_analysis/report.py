@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .inventory import REPORT_MARKER
 from .models import PILLARS, AnalysisResult, Finding
 from .posture import migration_advice
 
@@ -87,6 +88,8 @@ def render_report(
     total = len(result.findings)
     lines: list[str] = []
     if standalone:
+        # Invisible when rendered; keeps a later run from scanning this report.
+        lines.append(f"<!-- {REPORT_MARKER} -->")
         lines.append("# Enterprise-Readiness Gap Report")
         if repo:
             lines.append(f"\n**Repository:** {repo}")

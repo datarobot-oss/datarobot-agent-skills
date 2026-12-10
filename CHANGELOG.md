@@ -14,6 +14,11 @@ Version bumps, `[Unreleased]` renames, and releases are automated&mdash;see
 
 ## [Unreleased]
 
+### Fixed
+
+- `datarobot-gap-analysis`: A gap report saved inside the scanned repo is no longer read as evidence on the next run, which had produced false findings such as "unapproved model" from model ids quoted in the report. Reports are recognized by their default names (`gap-report*.md`/`.html`, `gap-findings.json`, `gap-fix-results.json`) or, when saved under another name, by a generator marker the reports now carry.
+- `datarobot-gap-analysis`: The DataRobot risk-management checks (for example, EU AI Act) retry once on HTTP 401 and 429, re-reading the credentials before the retry, instead of skipping Layer 4 on a transient login error.
+
 ## [1.34.0] - 2026-12-08
 
 ### Added

@@ -22,7 +22,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from .inventory import _DEF_EXCLUDE, _iter_files, git_ignore, glob_match, is_ignored
+from .inventory import (
+    _DEF_EXCLUDE,
+    _iter_files,
+    git_ignore,
+    glob_match,
+    is_generated_report,
+    is_ignored,
+)
 from .llm import brief_error
 from .models import Finding, Severity
 from .taxonomy import Condition, Taxonomy
@@ -666,6 +673,11 @@ def run_sast(
                 path = Path(path).resolve().relative_to(root.resolve()).as_posix()
             except ValueError:
                 pass
+            # semgrep walks the repo itself; a saved gap report (inline JS in
+            # the HTML one) is this skill's output, not the app's code.
+            if is_generated_report(root / path, path):
+                dropped += 1
+                continue
             # Injection and credential-logging rules judge runtime code; IaC,
             # migrations, CI and tests are not where those sinks live.
             if cid != "SEC-014" and any(

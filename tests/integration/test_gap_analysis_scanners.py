@@ -351,6 +351,53 @@ def test_iter_files_skips_symlinks_that_escape_the_workspace_root(
     assert "sub/shared.txt" in seen
 
 
+def test_saved_gap_reports_are_never_scanned(tmp_path: Path) -> None:
+    from gap_analysis.inventory import extract_model_ids
+    from gap_analysis.report_html import render_html
+
+    quoted = 'Unapproved model "openai/gpt-4o-mini" in agent.py\n'
+    _write(tmp_path, "agent.py", 'MODEL = "anthropic/claude-sonnet-4"\n')
+    _write(tmp_path, "gap-report.md", quoted)
+    _write(tmp_path, "gap-report-after.html", quoted)
+    _write(tmp_path, "out/gap-findings.json", quoted)
+    _write(tmp_path, "out/gap-fix-results.json", quoted)
+    # Saved under other names: recognized by the marker the renderers write.
+    result = _embed_result()
+    _write(tmp_path, "reports/audit.md", render_report(result) + quoted)
+    _write(tmp_path, "reports/audit.html", render_html(result) + quoted)
+
+    seen = {rel for _, rel in _iter_files(tmp_path, [])}
+
+    assert seen == {"agent.py"}
+    assert extract_model_ids(tmp_path, []) == ["anthropic/claude-sonnet-4"]
+
+
+def test_semgrep_results_in_a_saved_report_are_dropped(
+    tmp_path: Path, taxonomy: Taxonomy, monkeypatch
+) -> None:
+    import json as _json
+
+    _write(tmp_path, "app/db.py", "cursor.execute(q)\n")
+    _write(tmp_path, "gap-report.html", "<script>eval(x)</script>\n")
+    rule = "python.django.security.injection.sql.sql-injection"
+    out = {
+        "results": [
+            {"check_id": rule, "path": str(tmp_path / p), "start": {"line": 1}}
+            for p in ("app/db.py", "gap-report.html")
+        ]
+    }
+    monkeypatch.setattr(scanners.shutil, "which", lambda name: "/bin/semgrep")
+    monkeypatch.setattr(
+        scanners.subprocess,
+        "run",
+        lambda *a, **k: subprocess.CompletedProcess(a, 0, _json.dumps(out), ""),
+    )
+
+    findings, _notes = scanners.run_sast(tmp_path, taxonomy)
+
+    assert [f.file for f in findings] == ["app/db.py"]
+
+
 def test_detect_iac_finds_infra_program_behind_a_large_app_tree(tmp_path: Path) -> None:
     for i in range(250):
         _write(tmp_path, f"app/module_{i:03d}.py", "x = 1\n")
@@ -893,11 +940,65 @@ def test_policy_fetch_failure_reports_the_http_reason(monkeypatch):
         raise urllib.error.HTTPError(req.full_url, 401, "Unauthorized", {}, None)
 
     monkeypatch.setattr(rm.urllib.request, "urlopen", boom)
+    monkeypatch.setattr(rm.time, "sleep", lambda s: None)
     client = rm.RiskManagementClient("https://x.example/api/v2", "t")
     policy, note = rm.fetch_policy_by_name(client, "EU AI Act")
     assert policy is None
     assert "HTTP 401 Unauthorized" in note
     assert "riskPolicies" in note
+
+
+@pytest.mark.parametrize("code", [401, 429])
+def test_policy_fetch_retries_once_on_transient_client_error(monkeypatch, code):
+    import io
+    import urllib.error
+
+    from gap_analysis import risk_management as rm
+
+    tokens = []
+
+    class _Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def flaky(req, timeout):
+        tokens.append(req.get_header("Authorization"))
+        if len(tokens) == 1:
+            raise urllib.error.HTTPError(req.full_url, code, "Nope", {}, None)
+        return _Resp(b'{"data": [{"id": "1", "name": "EU AI Act"}]}')
+
+    monkeypatch.setattr(rm.urllib.request, "urlopen", flaky)
+    monkeypatch.setattr(rm.time, "sleep", lambda s: None)
+    # The dr CLI refreshed the token between the two attempts.
+    monkeypatch.setattr(rm, "_credentials", lambda: ("https://x.example", "fresh"))
+    client = rm.RiskManagementClient("https://x.example/api/v2", "stale")
+    policy, note = rm.fetch_policy_by_name(client, "EU AI Act")
+    assert policy["name"] == "EU AI Act"
+    assert note is None
+    assert tokens[0] == "Bearer stale"
+    assert tokens[1] == ("Bearer fresh" if code == 401 else "Bearer stale")
+
+
+def test_policy_fetch_does_not_retry_a_403(monkeypatch):
+    import urllib.error
+
+    from gap_analysis import risk_management as rm
+
+    calls = []
+
+    def forbidden(req, timeout):
+        calls.append(1)
+        raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {}, None)
+
+    monkeypatch.setattr(rm.urllib.request, "urlopen", forbidden)
+    client = rm.RiskManagementClient("https://x.example/api/v2", "t")
+    policy, note = rm.fetch_policy_by_name(client, "EU AI Act")
+    assert policy is None
+    assert len(calls) == 1
+    assert "HTTP 403" in note
 
 
 def test_policy_fetch_retries_once_on_timeout(monkeypatch):
@@ -2935,7 +3036,11 @@ def test_default_report_still_carries_fix_commands_and_footer() -> None:
 
     md = render_report(_embed_result(), repo="/r")
 
-    assert md.startswith("# Enterprise-Readiness Gap Report")
+    from gap_analysis.inventory import REPORT_MARKER
+
+    first, second = md.splitlines()[:2]
+    assert first == f"<!-- {REPORT_MARKER} -->"
+    assert second == "# Enterprise-Readiness Gap Report"
     assert "--fix --select SEC-002" in md and "Agent prompt" in md
     assert md.endswith(DISCLAIMER)
 

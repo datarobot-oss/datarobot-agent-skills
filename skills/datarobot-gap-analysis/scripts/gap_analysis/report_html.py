@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from .agent_prompt import agent_prompt
+from .inventory import REPORT_MARKER
 from .models import PILLARS, AnalysisResult, Finding
 from .report import (
     CONFORMANCE_ROWS,
@@ -322,7 +323,9 @@ def render_html(
         "findings are advisory and not legal advice.</footer>"
     )
 
-    return _DOC.replace("{{BODY}}", "\n".join(body))
+    return _DOC.replace("{{GENERATOR}}", REPORT_MARKER).replace(
+        "{{BODY}}", "\n".join(body)
+    )
 
 
 def _posture_banner(posture: dict[str, Any], repo: str = "") -> str:
@@ -648,6 +651,7 @@ _DOC = """\
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="generator" content="{{GENERATOR}}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="darkreader-lock">
