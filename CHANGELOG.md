@@ -14,6 +14,8 @@ Version bumps, `[Unreleased]` renames, and releases are automated&mdash;see
 
 ## [Unreleased]
 
+## [1.35.0] - 2026-12-11
+
 ### Fixed
 
 - `datarobot-gap-analysis`: A gap report saved inside the scanned repo is no longer read as evidence on the next run, which had produced false findings such as "unapproved model" from model ids quoted in the report. Reports are recognized by their default names (`gap-report*.md`/`.html`, `gap-findings.json`, `gap-fix-results.json`) or, when saved under another name, by a generator marker the reports now carry.
