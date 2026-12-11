@@ -67,6 +67,8 @@ from .variants import _select_variant_text, shipped_deployment_variant
 EU_AI_ACT_POLICY_NAME = "EU AI Act"
 _TIMEOUT_SECONDS = 30
 _RETRY_DELAY_SECONDS = 2
+# Client errors worth one more try: 401 is often transient, 429 is rate limiting.
+_RETRY_HTTP_CODES = {401, 429}
 _MAX_FILES = 12  # cap files fed per mitigation, mirrors Layer 2's cap
 _PROMPT_FILE = "prompts/risk-management-mitigation.md"
 _DEFAULT_MAX_WORKERS = 4
@@ -74,10 +76,11 @@ _SUBMIT_STAGGER_SECONDS = 0.25
 
 
 _HTTP_HINTS = {
-    401: "the token was rejected: run `dr auth login` and retry",
+    401: "the token was rejected twice: run `dr auth login` and retry",
     403: "risk management is not enabled for this org, or this token lacks the "
     "permission; ask a DataRobot admin to enable Risk Management for the account",
     404: "the risk-management API is not available on this DataRobot instance",
+    429: "rate limited after one retry, try again in a minute",
 }
 
 
@@ -100,19 +103,22 @@ class RiskManagementClient:
     def get(self, path: str) -> Any | None:
         """GET a relative path under the risk-management API.
 
-        None on any failure, with the reason kept in `last_error`. Timeouts
-        and 5xx responses are retried once; anything else is final.
+        None on any failure, with the reason kept in `last_error`. Timeouts,
+        5xx, 429 and 401 responses are retried once; anything else is final.
+        A 401 is retried because it is often transient (a token the dr CLI is
+        still refreshing, a gateway hiccup); the retry picks up a fresh token
+        from the dr CLI config if one was written for this endpoint meanwhile.
         """
         url = f"{self.endpoint}/{path.lstrip('/')}"
-        req = urllib.request.Request(
-            url,
-            headers={
-                "Authorization": f"Bearer {self.token}",
-                "Accept": "application/json",
-            },
-        )
         self.last_error = None
         for attempt in range(2):
+            req = urllib.request.Request(
+                url,
+                headers={
+                    "Authorization": f"Bearer {self.token}",
+                    "Accept": "application/json",
+                },
+            )
             try:
                 with urllib.request.urlopen(req, timeout=_TIMEOUT_SECONDS) as resp:
                     return json.loads(resp.read().decode("utf-8"))
@@ -120,8 +126,15 @@ class RiskManagementClient:
                 self.last_error = (
                     f"HTTP {e.code} {e.reason} from {url}{_http_hint(e.code)}"
                 )
-                if e.code < 500:
+                if e.code < 500 and e.code not in _RETRY_HTTP_CODES:
                     return None
+                if e.code == 401 and not os.environ.get("DATAROBOT_API_TOKEN"):
+                    # Only a token the dr CLI wrote for this same endpoint: a
+                    # profile switched to another cluster mid-run must not send
+                    # that cluster's token here. An env token never changes.
+                    cfg_endpoint, cfg_token = _drconfig_credentials()
+                    if cfg_token and (cfg_endpoint or "").rstrip("/") == self.endpoint:
+                        self.token = cfg_token
             except TimeoutError:
                 self.last_error = f"timed out after {_TIMEOUT_SECONDS}s: {url}"
             except urllib.error.URLError as e:
@@ -145,18 +158,24 @@ def _drconfig_credentials() -> tuple[str | None, str | None]:
     return data.get("endpoint"), data.get("token")
 
 
-def get_client() -> RiskManagementClient | None:
-    """Return a client, or None if credentials aren't configured.
-
-    Env vars win; otherwise fall back to the dr CLI's config file, so a
-    `dr auth login`-ed machine needs no DATAROBOT_* exports for Layer 4.
-    """
+def _credentials() -> tuple[str | None, str | None]:
+    """(endpoint, token): env vars win, the dr CLI config file fills the gaps."""
     endpoint = os.environ.get("DATAROBOT_ENDPOINT")
     token = os.environ.get("DATAROBOT_API_TOKEN")
     if not endpoint or not token:
         cfg_endpoint, cfg_token = _drconfig_credentials()
         endpoint = endpoint or cfg_endpoint
         token = token or cfg_token
+    return endpoint, token
+
+
+def get_client() -> RiskManagementClient | None:
+    """Return a client, or None if credentials aren't configured.
+
+    Env vars win; otherwise fall back to the dr CLI's config file, so a
+    `dr auth login`-ed machine needs no DATAROBOT_* exports for Layer 4.
+    """
+    endpoint, token = _credentials()
     if not endpoint or not token:
         return None
     return RiskManagementClient(endpoint, token)
