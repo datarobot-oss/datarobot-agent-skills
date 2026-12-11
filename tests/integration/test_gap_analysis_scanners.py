@@ -365,10 +365,17 @@ def test_saved_gap_reports_are_never_scanned(tmp_path: Path) -> None:
     result = _embed_result()
     _write(tmp_path, "reports/audit.md", render_report(result) + quoted)
     _write(tmp_path, "reports/audit.html", render_html(result) + quoted)
+    # App files under a directory whose name starts like a report stay in.
+    _write(tmp_path, "services/gap-reporting/templates/index.html", "<p>hi</p>\n")
+    _write(tmp_path, "gap-reports/notes.md", "notes\n")
 
     seen = {rel for _, rel in _iter_files(tmp_path, [])}
 
-    assert seen == {"agent.py"}
+    assert seen == {
+        "agent.py",
+        "services/gap-reporting/templates/index.html",
+        "gap-reports/notes.md",
+    }
     assert extract_model_ids(tmp_path, []) == ["anthropic/claude-sonnet-4"]
 
 
@@ -972,14 +979,50 @@ def test_policy_fetch_retries_once_on_transient_client_error(monkeypatch, code):
 
     monkeypatch.setattr(rm.urllib.request, "urlopen", flaky)
     monkeypatch.setattr(rm.time, "sleep", lambda s: None)
+    monkeypatch.delenv("DATAROBOT_API_TOKEN", raising=False)
     # The dr CLI refreshed the token between the two attempts.
-    monkeypatch.setattr(rm, "_credentials", lambda: ("https://x.example", "fresh"))
+    monkeypatch.setattr(
+        rm, "_drconfig_credentials", lambda: ("https://x.example/api/v2/", "fresh")
+    )
     client = rm.RiskManagementClient("https://x.example/api/v2", "stale")
     policy, note = rm.fetch_policy_by_name(client, "EU AI Act")
     assert policy["name"] == "EU AI Act"
     assert note is None
     assert tokens[0] == "Bearer stale"
     assert tokens[1] == ("Bearer fresh" if code == 401 else "Bearer stale")
+
+
+@pytest.mark.parametrize(
+    ("env_token", "cfg_endpoint"),
+    [
+        (None, "https://other-cluster.example/api/v2"),  # profile switched
+        ("from-env", "https://x.example/api/v2"),  # env token wins, never swapped
+    ],
+)
+def test_401_retry_keeps_the_token_unless_drconfig_matches_the_endpoint(
+    monkeypatch, env_token, cfg_endpoint
+):
+    import urllib.error
+
+    from gap_analysis import risk_management as rm
+
+    tokens = []
+
+    def unauthorized(req, timeout):
+        tokens.append(req.get_header("Authorization"))
+        raise urllib.error.HTTPError(req.full_url, 401, "Unauthorized", {}, None)
+
+    monkeypatch.setattr(rm.urllib.request, "urlopen", unauthorized)
+    monkeypatch.setattr(rm.time, "sleep", lambda s: None)
+    if env_token:
+        monkeypatch.setenv("DATAROBOT_API_TOKEN", env_token)
+    else:
+        monkeypatch.delenv("DATAROBOT_API_TOKEN", raising=False)
+    monkeypatch.setattr(rm, "_drconfig_credentials", lambda: (cfg_endpoint, "other"))
+    client = rm.RiskManagementClient("https://x.example/api/v2", "original")
+    policy, _note = rm.fetch_policy_by_name(client, "EU AI Act")
+    assert policy is None
+    assert tokens == ["Bearer original", "Bearer original"]
 
 
 def test_policy_fetch_does_not_retry_a_403(monkeypatch):

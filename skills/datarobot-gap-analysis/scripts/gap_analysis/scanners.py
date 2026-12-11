@@ -675,7 +675,7 @@ def run_sast(
                 pass
             # semgrep walks the repo itself; a saved gap report (inline JS in
             # the HTML one) is this skill's output, not the app's code.
-            if is_generated_report(root / path, path):
+            if is_generated_report(root / path):
                 dropped += 1
                 continue
             # Injection and credential-logging rules judge runtime code; IaC,

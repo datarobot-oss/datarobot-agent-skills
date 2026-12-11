@@ -133,9 +133,11 @@ def _excluded(rel: str, patterns: list[str]) -> bool:
     return any(glob_match(rel, pat) for pat in patterns)
 
 
-def is_generated_report(path: Path, rel: str) -> bool:
-    """True for a report this skill wrote (see REPORT_MARKER)."""
-    if _excluded(rel, _REPORT_GLOBS):
+def is_generated_report(path: Path) -> bool:
+    """True for a report this skill wrote (see REPORT_MARKER). Names match on
+    the basename: fnmatch's `*` crosses `/`, so a whole-path match would also
+    catch app files such as `gap-reporting/templates/index.html`."""
+    if _excluded(path.name, _REPORT_GLOBS):
         return True
     if path.suffix.lower() not in _REPORT_MARKER_EXTS:
         return False
@@ -235,7 +237,7 @@ def _iter_files(root: Path, exclude: list[str]) -> Iterator[tuple[Path, str]]:
         rel = p.relative_to(root).as_posix()
         if rel in ignored or _excluded(rel, exclude):
             continue
-        if is_generated_report(p, rel):
+        if is_generated_report(p):
             continue
         yield p, rel
 

@@ -106,8 +106,8 @@ class RiskManagementClient:
         None on any failure, with the reason kept in `last_error`. Timeouts,
         5xx, 429 and 401 responses are retried once; anything else is final.
         A 401 is retried because it is often transient (a token the dr CLI is
-        still refreshing, a gateway hiccup); the retry re-reads the
-        credentials in case a fresh token was written meanwhile.
+        still refreshing, a gateway hiccup); the retry picks up a fresh token
+        from the dr CLI config if one was written for this endpoint meanwhile.
         """
         url = f"{self.endpoint}/{path.lstrip('/')}"
         self.last_error = None
@@ -128,8 +128,13 @@ class RiskManagementClient:
                 )
                 if e.code < 500 and e.code not in _RETRY_HTTP_CODES:
                     return None
-                if e.code == 401:
-                    self.token = _credentials()[1] or self.token
+                if e.code == 401 and not os.environ.get("DATAROBOT_API_TOKEN"):
+                    # Only a token the dr CLI wrote for this same endpoint: a
+                    # profile switched to another cluster mid-run must not send
+                    # that cluster's token here. An env token never changes.
+                    cfg_endpoint, cfg_token = _drconfig_credentials()
+                    if cfg_token and (cfg_endpoint or "").rstrip("/") == self.endpoint:
+                        self.token = cfg_token
             except TimeoutError:
                 self.last_error = f"timed out after {_TIMEOUT_SECONDS}s: {url}"
             except urllib.error.URLError as e:
