@@ -207,9 +207,11 @@ own token/password/cookie auth on top is redundant AND actively breaks
 here:
 
 - a bearer token the frontend sends is hijacked by the edge (#3);
-- the app's login **cookies often don't round-trip** through the gateway —
-  session never sticks (login POST redirects, then every page bounces back
-  to login).
+- the edge removes a cookie named `session` from the request, so an app
+  login cookie with that name never arrives — session never sticks (login
+  POST redirects, then every page bounces back to login). Other cookies
+  reach the app. An older build ignores the browser `Cookie` header and
+  replays only the cookies the app set with `Path=/` and no `Domain`.
 
 Configure the app to **trust the proxy / allow unauthenticated access**,
 relying on the DataRobot edge for auth: turn off token auth (no bearer
@@ -265,7 +267,7 @@ present with a status code → app problem (sub-path/CSRF).
 | After login you land on the DataRobot app login, URL `…?next=%2F` | App emitted a root-relative redirect (`Location: /`) that escaped the prefix | Set base-path to the prefix + inbound shim (#1) |
 | UI shell loads but assets/API 404; pod otherwise healthy | Proxy strips prefix; app base-path is `/` so generated URLs miss the prefix | #1 (base-path + shim) |
 | `401 {"message":"Invalid API key"}` on API/XHR; those requests **absent** from pod logs | Edge hijacked the app's `Authorization` header (#3) | Disable app token auth so no bearer header is sent (#2) |
-| Login "succeeds" (302) but every page bounces back to login | App login cookie not round-tripping through the edge | Disable app auth, trust the edge (#2) |
+| Login "succeeds" (302) but every page bounces back to login | App login cookie is named `session` (the edge removes it), or an older build dropped it | Rename the cookie. If that fails, disable app auth, trust the edge (#2) |
 | Browser-native username/password "Sign in" modal | Edge Basic challenge — no DataRobot session in the browser | Log into DataRobot first; the edge, not the app, is prompting |
 | `403 "XSRF cookie does not match"` on POST/login | `_xsrf` (or other) cookie collides with the DataRobot app's on the shared origin | Disable app CSRF check (#3) |
 | Workload never leaves `launching`; probe 404/401 on a login path | Probe points at a route that no longer exists (auth disabled) or is edge-gated | Point probes at an unauthenticated app path (#4) |

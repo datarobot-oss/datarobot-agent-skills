@@ -14,6 +14,10 @@ Version bumps, `[Unreleased]` renames, and releases are automated&mdash;see
 
 ## [Unreleased]
 
+### Changed
+
+- `datarobot-workload-api`: The web UI reference now says the edge forwards the browser `Cookie` header except a cookie named `session`. It no longer says login cookies often do not round-trip.
+
 ## [1.35.0] - 2026-12-11
 
 ### Fixed
