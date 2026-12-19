@@ -14,6 +14,10 @@ Version bumps, `[Unreleased]` renames, and releases are automated&mdash;see
 
 ## [Unreleased]
 
+### Added
+
+- `datarobot-coding-agents`: New skill. Configures OpenAI Codex (CLI and desktop app) to use an LLM Gateway or deployed DataRobot model through one shared local proxy that adds DataRobot auth and translates the Responses API to chat completions. Installs a `datarobot-codex-helper` launcher, optionally starts the proxy at login (macOS, Linux, Windows), and verifies Codex can answer.
+
 ## [1.36.0] - 2026-12-15
 
 ### Changed

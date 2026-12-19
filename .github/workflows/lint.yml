@@ -44,3 +44,21 @@ jobs:
         run: uv sync --locked --group integration
       - name: Run lint
         run: task lint
+
+  coding-agents-platforms:
+    # datarobot-coding-agents runs on every OS Codex does; lint above covers Linux.
+    name: coding-agents tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install integration dependencies
+        run: uv sync --locked --group integration
+      - name: Run coding-agents tests
+        run: uv run --group integration pytest tests/integration/test_coding_agents.py -v
