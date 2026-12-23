@@ -8,7 +8,7 @@ dependencies = []
 [dependency-groups]
 dev = [
     "mypy>=1.10",
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     "zizmor==1.33.1",
 ]
 integration = [
