@@ -843,10 +843,172 @@ def test_trivy_report_routes_by_class(taxonomy: Taxonomy) -> None:
         "aiohttp==3.14.1: CVE-2026-1, CVE-2026-2"
     ]
     assert "fixed in: 3.14.2, 3.14.3" in by_id["SEC-010"][0].explanation
+    assert by_id["SEC-010"][0].severity is Severity.HIGH
+    assert "(high)" in by_id["SEC-010"][0].explanation
     assert [f.file for f in by_id["SEC-003"]] == ["config/prod.yaml"]
     assert "SEC-002" not in by_id
     assert by_id["ITA-007"][0].evidence.startswith("1 trivy misconfiguration(s): DS002")
     assert by_id["ITA-004"][0].evidence == "readline: GPL-3.0"
+
+
+def _trivy_vuln(pkg: str, vid: str, severity: str) -> dict:
+    return {
+        "PkgName": pkg,
+        "InstalledVersion": "1.0",
+        "VulnerabilityID": vid,
+        "FixedVersion": "1.1",
+        "Severity": severity,
+    }
+
+
+def test_trivy_findings_carry_the_official_rating(taxonomy: Taxonomy) -> None:
+    data = {
+        "Results": [
+            {
+                "Target": "uv.lock",
+                "Vulnerabilities": [
+                    _trivy_vuln("crit", "CVE-1", "MEDIUM"),
+                    _trivy_vuln("crit", "CVE-2", "CRITICAL"),
+                    _trivy_vuln("minor", "CVE-3", "LOW"),
+                    _trivy_vuln("unrated", "CVE-4", "UNKNOWN"),
+                ],
+            },
+            {
+                "Target": "Dockerfile",
+                "Misconfigurations": [
+                    {"ID": "DS026", "Title": "No HEALTHCHECK", "Severity": "LOW"}
+                ],
+            },
+        ]
+    }
+
+    findings = trivy_findings(data, taxonomy, [])
+    sev = {f.evidence.split("==")[0]: f.severity for f in findings}
+
+    assert sev["crit"] is Severity.CRITICAL, "worst of the package's advisories"
+    assert sev["minor"] is Severity.LOW
+    default = taxonomy.get("SEC-010").severity
+    unrated = next(f for f in findings if f.evidence.startswith("unrated=="))
+    assert unrated.severity is default
+    assert "No advisory gives an official severity" in unrated.explanation
+    misconfig = next(f for f in findings if f.condition_id == "ITA-007")
+    assert misconfig.severity is Severity.LOW
+
+
+def test_npm_audit_findings_carry_npm_rating_lowered_for_dev_only(
+    tmp_path: Path, taxonomy: Taxonomy, monkeypatch
+) -> None:
+    import json as _json
+
+    _write(
+        tmp_path,
+        "web/package-lock.json",
+        _json.dumps({"packages": {"node_modules/vite": {"dev": True}}}),
+    )
+    audit = {
+        "vulnerabilities": {
+            name: {
+                "severity": severity,
+                "range": "<2",
+                "via": [{"title": f"{name} advisory"}],
+                "nodes": [f"node_modules/{name}"],
+                "fixAvailable": True,
+            }
+            for name, severity in (("axios", "moderate"), ("vite", "critical"))
+        }
+    }
+    monkeypatch.setattr(scanners.shutil, "which", lambda name: "/bin/npm")
+    monkeypatch.setattr(
+        scanners.subprocess,
+        "run",
+        lambda *a, **k: subprocess.CompletedProcess(a, 1, _json.dumps(audit), ""),
+    )
+
+    findings, _notes = scanners.run_sca_npm(tmp_path, taxonomy)
+    sev = {f.evidence.split("@")[0]: f.severity for f in findings}
+
+    assert sev["axios"] is Severity.MEDIUM
+    assert sev["vite"] is Severity.HIGH, "critical, one step down for dev-only"
+
+
+def test_policy_severity_override_beats_the_official_rating(
+    tmp_path: Path, monkeypatch
+) -> None:
+    pinned = Taxonomy.load(SCRIPTS / "taxonomy.yaml")
+    pinned.apply_severity_overrides({"SEC-010": "low", "ITA-007": "medium"})
+    data = {
+        "Results": [
+            {
+                "Target": "uv.lock",
+                "Vulnerabilities": [_trivy_vuln("crit", "CVE-1", "CRITICAL")],
+                "Misconfigurations": [{"ID": "DS002", "Severity": "HIGH"}],
+            }
+        ]
+    }
+    sev = {f.condition_id: f.severity for f in trivy_findings(data, pinned, [])}
+    assert sev == {"SEC-010": Severity.LOW, "ITA-007": Severity.MEDIUM}
+
+    # pip-audit: no osv.dev lookup at all when the severity is pinned.
+    _write(tmp_path, "requirements.txt", "jinja2==3.0\n")
+    monkeypatch.setattr(scanners.shutil, "which", lambda name: "/bin/pip-audit")
+    monkeypatch.setattr(scanners, "_audit_one", lambda root, tgt: _pip_audit_deps())
+    monkeypatch.setattr(
+        scanners, "_osv_record", lambda vid: pytest.fail("osv.dev was queried")
+    )
+    findings, _notes = scanners.run_sca(tmp_path, pinned)
+    assert {f.severity for f in findings} == {Severity.LOW}
+    assert not any("No advisory gives" in f.explanation for f in findings)
+
+
+def _pip_audit_deps() -> list[dict]:
+    return [
+        {
+            "name": "jinja2",
+            "version": "3.0",
+            "vulns": [
+                {"id": "PYSEC-2024-1", "aliases": ["GHSA-aaaa-bbbb-cccc"]},
+                {"id": "GHSA-dddd-eeee-ffff", "aliases": []},
+            ],
+        },
+        {"name": "idna", "version": "3.0", "vulns": [{"id": "PYSEC-2024-2"}]},
+    ]
+
+
+@pytest.mark.parametrize("offline", [False, True])
+def test_pip_audit_findings_take_the_github_rating_from_osv(
+    tmp_path: Path, taxonomy: Taxonomy, monkeypatch, offline: bool
+) -> None:
+    _write(tmp_path, "requirements.txt", "jinja2==3.0\nidna==3.0\n")
+    records = {
+        "GHSA-aaaa-bbbb-cccc": {"database_specific": {"severity": "MODERATE"}},
+        "GHSA-dddd-eeee-ffff": {"database_specific": {"severity": "CRITICAL"}},
+        # PYSEC records carry no rating and no GHSA alias here: unrated.
+        "PYSEC-2024-2": {"aliases": ["CVE-2024-2"]},
+    }
+    fetched = []
+
+    def fake_record(vuln_id):
+        fetched.append(vuln_id)
+        return records.get(vuln_id, {})
+
+    monkeypatch.setattr(scanners.shutil, "which", lambda name: "/bin/pip-audit")
+    monkeypatch.setattr(scanners, "_audit_one", lambda root, tgt: _pip_audit_deps())
+    monkeypatch.setattr(scanners, "_osv_record", fake_record)
+
+    findings, notes = scanners.run_sca(tmp_path, taxonomy, offline=offline)
+    sev = {f.evidence.split("==")[0]: f for f in findings}
+    default = taxonomy.get("SEC-010").severity
+
+    if offline:
+        assert fetched == []
+        assert sev["jinja2"].severity is default
+        assert any("offline" in n for n in notes)
+    else:
+        assert sev["jinja2"].severity is Severity.CRITICAL
+        assert "(critical)" in sev["jinja2"].explanation
+        assert sev["idna"].severity is default
+        assert "No advisory gives an official severity" in sev["idna"].explanation
+        assert any("1 of 3 pip-audit advisories had no rating" in n for n in notes)
 
 
 def test_gitleaks_and_hadolint_group_per_file(

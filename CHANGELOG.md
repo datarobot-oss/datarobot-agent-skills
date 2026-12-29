@@ -14,6 +14,10 @@ Version bumps, `[Unreleased]` renames, and releases are automated&mdash;see
 
 ## [Unreleased]
 
+### Changed
+
+- `datarobot-gap-analysis`: Dependency CVE findings now show the advisory's official severity (critical, high, medium or low) instead of HIGH for every outdated package, so critical ones stand out and low ones no longer inflate the HIGH count. Trivy and npm audit ratings are used as reported; pip-audit findings take the GitHub advisory rating from osv.dev, which `--offline` skips. Trivy misconfiguration findings use Trivy's rating too. A `severity_overrides` entry in the policy still wins over the official rating.
+
 ## [1.36.0] - 2026-12-15
 
 ### Changed

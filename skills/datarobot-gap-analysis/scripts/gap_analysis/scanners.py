@@ -11,13 +11,16 @@ engine always produces Layer-1 results offline. Never emits a raw secret value.
 from __future__ import annotations
 
 import fnmatch
+import functools
 import json
 import os
 import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Callable
+import urllib.parse
+import urllib.request
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -394,11 +397,13 @@ def _audit_one(root: Path, target: Path) -> list[dict[str, Any]]:
 
 
 def run_sca(
-    workspace: str | Path, taxonomy: Taxonomy
+    workspace: str | Path, taxonomy: Taxonomy, offline: bool = False
 ) -> tuple[list[Finding], list[str]]:
     """SEC-010: Python dependency vulnerabilities via pip-audit, one finding per
     vulnerable package and manifest. Advisories waived in trivy-ignore.rego are
-    dropped and counted in the notes."""
+    dropped and counted in the notes. Each finding takes the worst GitHub
+    rating of its advisories, looked up on OSV (pip-audit reports none);
+    `offline` skips the lookup and keeps the check's default."""
     root = Path(workspace)
     notes: list[str] = []
     findings: list[Finding] = []
@@ -423,6 +428,7 @@ def run_sca(
         return findings, notes
     waived_ids = _cve_waivers(root)
     waived = 0
+    hits: list[tuple[str, dict[str, Any], list[dict[str, Any]]]] = []
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         futures = {pool.submit(_audit_one, root, tgt): rel for tgt, rel in targets}
@@ -440,24 +446,51 @@ def run_sca(
                         waived += 1
                         continue
                     vulns.append(vuln)
-                if not vulns:
-                    continue
-                fixes = sorted(
-                    {v for vuln in vulns for v in (vuln.get("fix_versions") or [])}
-                )
-                ids_txt = ", ".join(v.get("id", "?") for v in vulns[:6])
-                if len(vulns) > 6:
-                    ids_txt += f", +{len(vulns) - 6} more"
-                findings.append(
-                    _mk(
-                        cond,
-                        rel,
-                        None,
-                        f"{dep.get('name')}=={dep.get('version')}: {ids_txt}",
-                        f"{len(vulns)} known vulnerabilit{'y' if len(vulns) == 1 else 'ies'}; "
-                        f"fixed in: {', '.join(fixes) or 'see advisory'}.",
-                    )
-                )
+                if vulns:
+                    hits.append((rel, dep, vulns))
+
+    ratings: dict[str, str] = {}
+    unique = {str(v.get("id") or ""): v for _rel, _dep, vs in hits for v in vs}
+    unique.pop("", None)
+    if cond.severity_overridden:
+        pass  # the policy pins SEC-010's severity: no rating to look up
+    elif unique and offline:
+        notes.append(
+            "SEC-010: offline, so the official ratings of pip-audit advisories "
+            "were not looked up; those findings show the check's default severity."
+        )
+    elif unique:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            ratings = dict(
+                zip(unique, pool.map(_osv_rating, unique.values()), strict=True)
+            )
+        missing = sum(1 for r in ratings.values() if not r)
+        if missing:
+            notes.append(
+                f"SEC-010: {missing} of {len(ratings)} pip-audit advisor"
+                f"{'y' if len(ratings) == 1 else 'ies'} had no rating on osv.dev "
+                "(unrated, or osv.dev unreachable)."
+            )
+
+    for rel, dep, vulns in hits:
+        fixes = sorted({v for vuln in vulns for v in (vuln.get("fix_versions") or [])})
+        ids_txt = ", ".join(v.get("id", "?") for v in vulns[:6])
+        if len(vulns) > 6:
+            ids_txt += f", +{len(vulns) - 6} more"
+        rating = _advisory_severity(
+            ratings.get(str(v.get("id") or ""), "") for v in vulns
+        )
+        f = _mk(
+            cond,
+            rel,
+            None,
+            f"{dep.get('name')}=={dep.get('version')}: {ids_txt}",
+            f"{len(vulns)} known vulnerabilit{'y' if len(vulns) == 1 else 'ies'}"
+            f"{' (' + rating.value + ')' if rating else ''}; "
+            f"fixed in: {', '.join(fixes) or 'see advisory'}.",
+        )
+        _apply_rating(f, rating, cond)
+        findings.append(f)
     if waived:
         notes.append(
             f"SEC-010: {waived} advisor{'y' if waived == 1 else 'ies'} waived by the repo's "
@@ -478,6 +511,81 @@ def _npm_dev_paths(lock: Path) -> set[str]:
 
 
 _SEVERITY_STEPS = [Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM, Severity.LOW]
+
+# Advisory databases' own ratings onto the report's severity. A dependency CVE
+# carries its official rating, not the check's fixed default: 79 outdated
+# packages are not all HIGH. GitHub advisories say MODERATE; npm says moderate
+# and info; trivy says UNKNOWN for an unrated advisory, which maps to nothing.
+_ADVISORY_SEVERITY = {
+    "critical": Severity.CRITICAL,
+    "high": Severity.HIGH,
+    "medium": Severity.MEDIUM,
+    "moderate": Severity.MEDIUM,
+    "low": Severity.LOW,
+    "info": Severity.LOW,
+    "negligible": Severity.LOW,
+}
+_UNRATED_NOTE = (
+    " No advisory gives an official severity, so this check's default is shown."
+)
+
+
+def _advisory_severity(labels: Iterable[Any]) -> Severity | None:
+    """The worst official rating among `labels`, or None when none is rated."""
+    rated = [
+        _ADVISORY_SEVERITY[str(label).lower()]
+        for label in labels
+        if str(label).lower() in _ADVISORY_SEVERITY
+    ]
+    return min(rated, key=lambda sev: sev.rank) if rated else None
+
+
+def _apply_rating(f: Finding, rating: Severity | None, cond: Condition) -> None:
+    """Give `f` its official rating, unless the policy pins this check's severity."""
+    if cond.severity_overridden:
+        return
+    if rating is None:
+        f.explanation += _UNRATED_NOTE
+    else:
+        f.severity = rating
+
+
+_OSV_URL = "https://api.osv.dev/v1/vulns/{}"
+_OSV_TIMEOUT_SECONDS = 10
+
+
+@functools.cache
+def _osv_record(vuln_id: str) -> dict[str, Any]:
+    """One OSV record, {} when it can't be fetched."""
+    url = _OSV_URL.format(urllib.parse.quote(vuln_id, safe=""))
+    try:
+        with urllib.request.urlopen(url, timeout=_OSV_TIMEOUT_SECONDS) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _osv_rating(vuln: dict[str, Any]) -> str:
+    """GitHub's rating for one pip-audit advisory (pip-audit reports none).
+
+    GHSA records on OSV carry it in database_specific.severity; a PYSEC record
+    is followed to its GHSA alias. "" when no GitHub advisory rates it.
+    """
+    first = str(vuln.get("id") or "")
+    ids = [first, *(str(a) for a in vuln.get("aliases") or [])]
+    ghsa = [i for i in ids if i.startswith("GHSA-")]
+    if not ghsa and first:
+        ghsa = [
+            str(a)
+            for a in _osv_record(first).get("aliases") or []
+            if str(a).startswith("GHSA-")
+        ]
+    for gid in ghsa:
+        rating = (_osv_record(gid).get("database_specific") or {}).get("severity")
+        if rating:
+            return str(rating)
+    return ""
 
 
 def _lower(sev: Severity) -> Severity:
@@ -570,6 +678,7 @@ def run_sca_npm(
                 f.fix_type = "advisory"
                 f.fix_strategy = None
                 f.fix_risk = "none"
+                _apply_rating(f, _advisory_severity([info.get("severity", "")]), cond)
                 if dev_only:
                     f.severity = _lower(f.severity)
                 findings.append(f)
@@ -1064,8 +1173,6 @@ def _mk(
 # honours the repo's own configuration, and is named in the notes when absent.
 # ---------------------------------------------------------------------------
 
-_SEV_RANK = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1}
-
 
 def _run_json(cmd: list[str], cwd: Path, timeout: int) -> Any:
     proc = subprocess.run(
@@ -1112,11 +1219,8 @@ def trivy_findings(
                     if fv.strip()
                 }
             )
-            worst = max(
-                (v.get("Severity", "") for v in vulns),
-                key=lambda x: _SEV_RANK.get(x, 0),
-                default="",
-            )
+            rating = _advisory_severity(v.get("Severity", "") for v in vulns)
+            worst = rating.value.upper() if rating else ""
             f = _mk(
                 c010,
                 target,
@@ -1126,6 +1230,7 @@ def trivy_findings(
                 f"{' (' + worst.lower() + ')' if worst else ''}; fixed in: {', '.join(fixes) or 'see advisory'}.",
             )
             f.detector = "trivy"
+            _apply_rating(f, rating, c010)
             findings.append(f)
         for sec in res.get("Secrets") or []:
             if _NOISE_PATH.search(target):
@@ -1150,11 +1255,8 @@ def trivy_findings(
         mis = res.get("Misconfigurations") or []
         if mis and c007:
             ids = ", ".join(sorted({m.get("ID", "?") for m in mis})[:8])
-            worst = max(
-                (m.get("Severity", "") for m in mis),
-                key=lambda x: _SEV_RANK.get(x, 0),
-                default="",
-            )
+            rating = _advisory_severity(m.get("Severity", "") for m in mis)
+            worst = rating.value.upper() if rating else ""
             first = mis[0]
             f = _mk(
                 c007,
@@ -1165,6 +1267,7 @@ def trivy_findings(
                 + (f" (worst: {worst.lower()})" if worst else ""),
             )
             f.detector = "trivy_misconfig"
+            _apply_rating(f, rating, c007)
             findings.append(f)
         if c004 and deny_licenses:
             for lic in res.get("Licenses") or []:
@@ -1460,6 +1563,7 @@ def run_layer1(
     exclude: list[str] | None = None,
     progress: Callable[[str], None] | None = None,
     policy: dict[str, Any] | None = None,
+    offline: bool = False,
 ) -> tuple[list[Finding], list[str]]:
     def _tick(msg: str) -> None:
         if progress:
@@ -1480,7 +1584,10 @@ def run_layer1(
         ()
         if trivy_ran
         else (
-            ("dependency CVEs (pip-audit)", run_sca),
+            (
+                "dependency CVEs (pip-audit)",
+                functools.partial(run_sca, offline=offline),
+            ),
             ("npm dependency CVEs (npm audit)", run_sca_npm),
         )
     )
