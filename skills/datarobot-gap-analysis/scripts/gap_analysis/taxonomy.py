@@ -59,6 +59,9 @@ class Condition:
     structural: bool = False
     # Kept so a severity override can re-derive `structural` without losing it.
     structural_declared: bool = False
+    # Set by a policy severity override; an explicit override beats the
+    # official rating a scanner reads per finding (dependency CVEs).
+    severity_overridden: bool = False
     # "repo": the question is answered once for the whole codebase (is there
     # tracing anywhere?), so multiple hits collapse into one finding listing
     # its locations. "file": every hit is its own finding (an injection sink).
@@ -131,6 +134,7 @@ class Taxonomy:
             c = self._by_id.get(cid)
             if c:
                 c.severity = Severity(sev)
+                c.severity_overridden = True
                 c.structural = _derive_structural(
                     c.structural_declared, c.fix_type, c.severity
                 )
