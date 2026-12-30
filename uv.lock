@@ -213,7 +213,7 @@ wheels = [
 
 [[package]]
 name = "datarobot"
-version = "3.21.0"
+version = "3.22.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
@@ -228,9 +228,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7c/94/9abc7ea81c087aa32dbc8baaf0249ec24ecce5c7a257623be903a579618a/datarobot-3.21.0.tar.gz", hash = "sha256:49a102b08d732921d198bf039ffad87f35536eea1172c7fdfdc3bfb075e806d4", size = 1124627, upload-time = "2026-11-17T20:29:16.244Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/68/b5/adb3399a817aa8f10b0ec0f5653aa8157388db2b80b29dc8abcf85e57524/datarobot-3.22.0.tar.gz", hash = "sha256:be7c32c6b7a2bd96895a3085d319ee177d0ef25e887bd19cd6c2d5a9ef8f02db", size = 1121200, upload-time = "2026-12-16T18:44:42.476Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b1/83/cd55a965bbb0dee05243af68e3e927051367c66f337a3d2ca0d45f49c46a/datarobot-3.21.0-py3-none-any.whl", hash = "sha256:2c0146863fff4818de22a45179692dc37e607e2cd77e39c2baa5abe303adbb44", size = 1293836, upload-time = "2026-11-17T20:29:14.554Z" },
+    { url = "https://files.pythonhosted.org/packages/bf/71/1d1ecfb62b85cc2d0bcaecce71e99d04e7857cfc8506d7d17e0c26b47bd5/datarobot-3.22.0-py3-none-any.whl", hash = "sha256:5ab1ef144b078682fd056f95699c049faeefbd41aa49f8212a07df489205d7ec", size = 1288786, upload-time = "2026-12-16T18:44:40.539Z" },
 ]
 
 [[package]]
@@ -278,11 +278,11 @@ integration = [
 
 [[package]]
 name = "datarobot-genai"
-version = "0.34.4"
+version = "0.34.5"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/5b/bf/6bd427d25d1c0f2a9d6100e3cb7cbfeae2936c5535fbc47b67fdc7deaf5e/datarobot_genai-0.34.4.tar.gz", hash = "sha256:e8bab61d5c064b9f8dc701be0e421b13a3e3e8cb529b1aabf9f798ea59f19ab9", size = 632173, upload-time = "2026-12-15T15:33:42.515Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f1/3a/012663922a7a26e0f9f846ceece7bab961783eb11ea5bb58dce80b3e2b8e/datarobot_genai-0.34.5.tar.gz", hash = "sha256:73babaf912ba728a49468154d38481d3e13fb3a2c91c4def4958ee0cbe54a5e4", size = 632107, upload-time = "2026-12-18T14:20:01.697Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1d/be/e06991114e4bf978a59ef3fbbb1051ff5dedf2c2bfb3145f86c1109854b4/datarobot_genai-0.34.4-py3-none-any.whl", hash = "sha256:ed6e2450ed26ae0fbd73538d77bdb2acbb5da2400dec108a2e77ac955df223dd", size = 882664, upload-time = "2026-12-15T15:33:40.588Z" },
+    { url = "https://files.pythonhosted.org/packages/57/02/905d9d9343e8adf56a0a8c256fbb4e5d7c1574f3484296a7501c0b7cbdb4/datarobot_genai-0.34.5-py3-none-any.whl", hash = "sha256:e8c1287880e03efe4946f15dfabd2477867f56f8644d79785a073f222af24898", size = 882666, upload-time = "2026-12-18T14:19:59.333Z" },
 ]
 
 [[package]]
